@@ -195,7 +195,7 @@ fn refine(a: &Img, b: &Img, pts: &[(usize, usize, f32)], m: &Sim, r: i32) -> Vec
     out
 }
 
-fn solve(a: Img, b: Img) -> Option<(Sim, usize)> {
+fn solve(a: Img, b: Img) -> Option<(Sim, usize, f32)> {
     let mut rng = Rng(0x9E3779B9);
     let pat: Vec<[f32; 4]> = (0..256).map(|_| { let mut p = [0f32; 4]; loop {
         for v in p.iter_mut() { *v = (0..4).map(|_| rng.unit()).sum::<f32>() * 13. - 26.; }
@@ -253,7 +253,7 @@ fn solve(a: Img, b: Img) -> Option<(Sim, usize)> {
         }
     }
     if s < 0.2 { return None; } // 다른 사진끼리 짝지어진 경우
-    Some((m, n))
+    Some((m, n, s))
 }
 
 /// 겹친 상태에서 윤곽선(기울기)이 얼마나 일치하는지. 1에 가까울수록 잘 맞습니다.
@@ -272,13 +272,13 @@ fn overlap(a: &Img, b: &Img, m: &Sim) -> f32 {
 
 #[no_mangle] pub extern "C" fn buf(n: usize) -> *mut u8 { unsafe { alloc(Layout::from_size_align_unchecked(n.max(1), 8)) } }
 #[no_mangle] pub extern "C" fn drop_buf(p: *mut u8, n: usize) { unsafe { free(p, Layout::from_size_align_unchecked(n.max(1), 8)) } }
-/// 결과 6칸: 0~1로 정규화한 2x3 행렬. 돌려주는 값은 근거가 된 점의 수(0이면 실패).
+/// 결과 7칸: 0~1로 정규화한 2x3 행렬과 겹침 점수. 돌려주는 값은 근거가 된 점의 수(0이면 실패).
 #[no_mangle] pub extern "C" fn align(a: *const u8, aw: usize, ah: usize, b: *const u8, bw: usize, bh: usize, out: *mut f64) -> u32 {
     let im = |p: *const u8, w: usize, h: usize| Img { w, h, d: unsafe { std::slice::from_raw_parts(p, w * h) }.iter().map(|&v| v as f32).collect() };
     if aw.min(ah).min(bw).min(bh) < 64 { return 0; }
-    let Some((m, n)) = solve(im(a, aw, ah), im(b, bw, bh)) else { return 0 };
+    let Some((m, n, s)) = solve(im(a, aw, ah), im(b, bw, bh)) else { return 0 };
     let (w, h, bw, bh) = (aw as f64, ah as f64, bw as f64, bh as f64);
-    let o = unsafe { std::slice::from_raw_parts_mut(out, 6) };
-    o.copy_from_slice(&[m.a * w / bw, -m.b * h / bw, m.tx / bw, m.b * w / bh, m.a * h / bh, m.ty / bh]);
+    let o = unsafe { std::slice::from_raw_parts_mut(out, 7) };
+    o.copy_from_slice(&[m.a * w / bw, -m.b * h / bw, m.tx / bw, m.b * w / bh, m.a * h / bh, m.ty / bh, s as f64]);
     n as u32
 }

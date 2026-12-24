@@ -28,10 +28,10 @@ const Files=(()=>{
  async function walk(h,root,path,out){if(h.kind==='file')return out.push({path:[...path,h.name].join('/'),file:await h.getFile(),from:root&&{root,path}});
   for await(const c of h.values())if(!c.name.startsWith('.'))c.kind==='file'?out.push({path:[...path,c.name].join('/'),file:await c.getFile(),from:{root,path:[...path,c.name]}}):await walk(c,root,[...path,c.name],out)}
  async function opened(hs){const out=[];for(const h of hs){const keep=h.kind==='directory'||/\.zip$/i.test(h.name);let root=null;if(keep){root=crypto.randomUUID();roots.set(root,h)}await walk(h,root,[],out)}return out}
- const input=dir=>new Promise(r=>{const i=document.createElement('input');i.type='file';i.multiple=true;if(dir)i.webkitdirectory=true;else i.accept='.zip,.jpg,.jpeg,.png,.webp';i.onchange=()=>r([...i.files].map(f=>({path:f.webkitRelativePath||f.name,file:f})));i.oncancel=()=>r(null);i.click()});
+ const input=kind=>new Promise(r=>{const i=document.createElement('input');i.type='file';i.multiple=true;if(kind==='dir')i.webkitdirectory=true;else i.accept={zip:'.zip,application/zip',album:'image/jpeg,image/png,image/webp'}[kind]||'.zip,.jpg,.jpeg,.png,.webp';i.onchange=()=>r([...i.files].map(f=>({path:f.webkitRelativePath||f.name,file:f})));i.oncancel=()=>r(null);i.click()});
  /* 취소하면 null */
- async function pick(dir){if(!HANDLE)return input(dir);
-  try{return await opened(dir?[await showDirectoryPicker({id:'photos'})]:await showOpenFilePicker({id:'photos',multiple:true,types:[{description:'사진 또는 ZIP',accept:{'image/*':['.jpg','.jpeg','.png','.webp'],'application/zip':['.zip']}}]}))}
+ async function pick(kind){if(!HANDLE||kind==='zip'||kind==='album')return input(kind);
+  try{return await opened(kind==='dir'?[await showDirectoryPicker({id:'photos'})]:await showOpenFilePicker({id:'photos',multiple:true,types:[{description:'사진 또는 ZIP',accept:{'image/*':['.jpg','.jpeg','.png','.webp'],'application/zip':['.zip']}}]}))}
   catch(e){if(e.name==='AbortError')return null;throw e}}
  async function dropped(dt){const items=[...dt.items].filter(i=>i.kind==='file');
   if(HANDLE&&items[0]?.getAsFileSystemHandle){const hs=(await Promise.all(items.map(i=>i.getAsFileSystemHandle()))).filter(Boolean);if(hs.length)return opened(hs)}

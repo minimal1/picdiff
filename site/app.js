@@ -2,9 +2,13 @@
 /* 샘플 가이드 중에는 저장소를 쓰지 않아 사용자의 사진·메모와 섞이지 않습니다 */
 const DEMO=!localStorage.guided||!!sessionStorage.guide,LS=DEMO?{}:localStorage;
 
+/* 좁은 화면 배치 (style.css의 조건과 같게). PHONE은 메모리가 적은 휴대용 기기입니다 */
+const NARROW=matchMedia('(max-width:900px),(max-height:500px) and (pointer:coarse)'),PHONE=navigator.maxTouchPoints>0&&Math.min(screen.width,screen.height)<900;
+const INAPP=/Instagram|FBAN|FBAV|KAKAOTALK|NAVER\(inapp|Line\//i.test(navigator.userAgent);
+
 const KEY='retouch-notes',ORDER=['o','a','b','c','d'],NAME={o:'원본',a:'1차 보정',b:'2차 보정',c:'3차 보정',d:'4차 보정'};
 const $=s=>document.querySelector(s),ST={'':'미확인',fix:'수정 요청',ok:'OK'};
-let photos=[],notes={},VS=[],cur=0,mode='side',shown={o:true,a:true,b:true,c:true,d:true},one='o',align=true,view={s:1,x:0,y:0},active=null,panes=[],timer=null;
+let photos=[],notes={},VS=[],cur=0,mode=NARROW.matches?'one':'side',shown={o:true,a:true,b:true,c:true,d:true},one='o',align=true,view={s:1,x:0,y:0},active=null,panes=[],timer=null;
 const SRC=new Map(),sk=(p,v)=>p.id+'|'+v; /* 이번에 고른 원본 파일. 새로고침하면 비워집니다 */
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const P=()=>photos[cur],N=(id=P().id)=>notes[id]??={status:'',memo:'',pins:[]};
@@ -30,15 +34,17 @@ addEventListener('pagehide',()=>{if(timer)flush()});
 addEventListener('beforeunload',e=>{if(!DEMO&&(busy.size||$('#saved').className==='err'))e.preventDefault()});
 
 /* 선처리: 보고 있는 사진부터 여러 장을 동시에 */
-const POOL=Math.max(1,Math.min(4,(navigator.hardwareConcurrency||4)>>1)),idle=[],busy=new Set();let made=0,seq=0;
+const POOL=PHONE?1:Math.max(1,Math.min(4,(navigator.hardwareConcurrency||4)>>1)),idle=[],busy=new Set();let made=0,seq=0;
 function worker(){const w=new Worker('worker.js'),wait=new Map();w.onmessage=e=>{const c=wait.get(e.data.id);wait.delete(e.data.id);e.data.err?c.j(new Error(e.data.err)):c.r(e.data.out)};
  w.onerror=e=>{e.preventDefault();for(const c of wait.values())c.j(new Error('선처리 프로그램을 실행하지 못했습니다.'));wait.clear()};
- return(op,arg)=>new Promise((r,j)=>{const id=++seq;wait.set(id,{r,j});w.postMessage({id,op,arg})})}
+ const f=(op,arg)=>new Promise((r,j)=>{const id=++seq;wait.set(id,{r,j});w.postMessage({id,op,arg})});f.end=()=>w.terminate();return f}
+/* 준비하는 동안 화면이 꺼지면 처리가 멈추므로 켜 둡니다 */
+let awake=null;function stay(on){if(!PHONE||!navigator.wakeLock||on===!!awake)return;if(on)awake=navigator.wakeLock.request('screen').catch(()=>null);else{awake.then(l=>l?.release());awake=null}}
 const lacks=p=>ORDER.some(k=>p.v[k]&&!p.v[k].w&&!p.v[k].err&&!SRC.has(sk(p,k)));
 const todo=p=>!p.ready&&!busy.has(p)&&!lacks(p);
 function pump(){while(idle.length||made<POOL){const p=[P(),...photos].find(p=>p&&todo(p));if(!p)break;const w=idle.pop()||(made++,worker());busy.add(p);
   build(p,w).catch(e=>{console.error(e);p.ready=false;for(const k in p.v)if(!p.v[k].w)p.v[k].err=e.message}).finally(()=>{busy.delete(p);idle.push(w);keep();refresh(p);pump()})}
- drawStatus()}
+ stay(busy.size>0);drawStatus()}
 async function build(p,w){const rev=p.rev;
  for(const k of ORDER){const d=p.v[k];if(!d||d.w||d.err)continue;
   try{const r=await w('prep',{blob:await SRC.get(sk(p,k)).get()});if(p.rev!==rev)return;await Store.put(`${sk(p,k)}|p`,r.p);await Store.put(`${sk(p,k)}|t`,r.t);forget(p,k);Object.assign(d,{w:r.w,h:r.h,hash:r.hash})}
@@ -58,19 +64,22 @@ function thumb(b,p){const box=b.firstChild;if(p.ready)url(p,p.base,'t').then(u=>
 function drawList(){const f=$('#filter').value,box=$('#list');box.innerHTML='';
  photos.forEach((p,i)=>{if(f!=='all'&&N(p.id).status!==f&&i!==cur)return;
   const b=document.createElement('button');b.className='item';b.dataset.i=i;b.title=p.id;b.setAttribute('aria-current',i===cur);
-  b.innerHTML=`<div></div><span><span class="nm">${esc(p.id)}</span><span class="st"></span></span>`;b.onclick=()=>go(i);box.append(b);thumb(b,p)});drawStatus()}
+  b.innerHTML=`<div></div><span><span class="nm">${esc(p.id)}</span><span class="st"></span></span>`;b.onclick=()=>{go(i);sheet(null)};box.append(b);thumb(b,p)});drawStatus()}
 function drawStatus(){document.querySelectorAll('.item').forEach(b=>{const n=N(photos[b.dataset.i].id),s=b.querySelector('.st'),c=n.pins.length;s.className='st '+n.status;s.textContent=ST[n.status].replace('수정 요청','수정')+(c?` ${c}`:'')});
  const c=k=>photos.filter(p=>N(p.id).status===k).length,r=photos.filter(p=>p.ready||p.fail).length;
- $('#progress').textContent=(r<photos.length?`사진 준비 ${r}/${photos.length} · `:'')+`확인 ${photos.length-c('')}/${photos.length} · 수정 요청 ${c('fix')} · OK ${c('ok')}`}
+ $('#progress').textContent=(r<photos.length?`사진 준비 ${r}/${photos.length} · `:'')+`확인 ${photos.length-c('')}/${photos.length} · 수정 요청 ${c('fix')} · OK ${c('ok')}`;drawDock()}
+function drawDock(){if(!photos.length)return;const n=N(),c=n.pins.length+(n.memo.trim()?1:0);$('#dlist span').textContent=`목록 ${cur+1}/${photos.length} · ${P().id}`;$('#dok').setAttribute('aria-pressed',n.status==='ok');$('#dnote').textContent=c?`메모 ${c}`:'메모';$('#dnote').classList.toggle('has',c>0)}
 function go(i){if(i<0||i>=photos.length)return;cur=i;active=null;view={s:1,x:0,y:0};LS.cur=P().id;
  if($('#filter').value==='all'&&document.querySelector('.item'))document.querySelectorAll('.item').forEach(b=>b.setAttribute('aria-current',+b.dataset.i===i));else drawList();
- drawPanes();drawNotes();document.querySelector('.item[aria-current=true]')?.scrollIntoView({block:'nearest'});
+ drawPanes();drawNotes();drawDock();document.querySelector('.item[aria-current=true]')?.scrollIntoView({block:'nearest'});
  const q=photos[i+1];if(q?.ready)for(const v of VS)if(q.v[v]?.w)url(q,v,'p').then(u=>{new Image().src=u}).catch(()=>{})}
 function step(d){const f=$('#filter').value;let i=cur+d;while(photos[i]&&f!=='all'&&N(photos[i].id).status!==f)i+=d;go(i)}
 
+const GRAB='<button class="grab" aria-label="메모 닫기"></button>';
+
 /* 비교 화면 */
 function drawPanes(){const box=$('#panes'),p=P();box.innerHTML='';panes=[];$('#soft').hidden=true;buttons();
- if(!p.ready){box.innerHTML=`<div class="pane"><div class="none">${p.fail?'이 사진 파일을 읽지 못했습니다. "사진 추가"에서 다시 넣어 주세요.':lacks(p)?'사진 준비가 끝나기 전에 창이 닫혔습니다. "사진 추가"에서 같은 폴더를 다시 선택하면 이어집니다.':'사진을 준비하고 있습니다.'}</div></div>`;return}
+ if(!p.ready){box.innerHTML=`<div class="pane"><div class="none">${p.fail?'이 사진 파일을 읽지 못했습니다. "사진 추가"에서 다시 넣어 주세요.':lacks(p)?'사진 준비가 끝나기 전에 창이 닫혔습니다. "사진 추가"에서 같은 사진을 다시 넣으면 이어집니다.':'사진을 준비하고 있습니다.'}</div></div>`;return}
  for(const v of VS.filter(v=>mode==='side'?shown[v]:true)){const el=document.createElement('div'),d=p.v[v],none=!d?.w;el.className='pane';el.hidden=mode==='one'&&v!==one;
   el.innerHTML=(none?`<div class="none">${NAME[v]} 사진이 없습니다.</div>`:`<div class="frame"><img alt="${esc(p.id)} ${NAME[v]}" draggable="false"></div><div class="pins"></div>`)+`<div class="label">${NAME[v]}</div>`;
   box.append(el);const o={v,el,none,frame:el.querySelector('.frame'),img:el.querySelector('img'),pins:el.querySelector('.pins'),full:false};panes.push(o);wire(o);
@@ -91,35 +100,67 @@ function layout(){const p=P();if(!p?.ready)return;const box=$('#panes'),c=panes.
   o.frame.style.cssText=`width:${w}px;height:${h}px;transform:translate(${g.x}px,${g.y}px)`;
   const m=p.v[o.v].m;o.img.style.transform=align&&o.v!==p.base?`matrix(${m[0][0]},${m[1][0]*h/w},${m[0][1]*w/h},${m[1][1]},${m[0][2]*w},${m[1][2]*h})`:'';
   const d=p.v[o.v],pw=2400*d.w/Math.max(d.w,d.h);
-  if(!o.el.hidden&&w*devicePixelRatio>pw*1.15&&Math.max(d.w,d.h)>2400){if(!SRC.has(sk(p,o.v)))soft=true;else if(!o.full){o.full=true;url(p,o.v,'full').then(async u=>{const im=new Image();im.src=u;await im.decode();if(o.el.isConnected)o.img.src=u}).catch(()=>{})}}
+  if(!PHONE&&!o.el.hidden&&w*devicePixelRatio>pw*1.15&&Math.max(d.w,d.h)>2400){if(!SRC.has(sk(p,o.v)))soft=true;else if(!o.full){o.full=true;url(p,o.v,'full').then(async u=>{const im=new Image();im.src=u;await im.decode();if(o.el.isConnected)o.img.src=u}).catch(()=>{})}}
   o.pins.innerHTML='';if(align||o.v===p.base)N().pins.forEach((n,i)=>{const e=document.createElement('button');e.className='pin'+(active===i?' on':'')+(g.y+n.y*h<46?' low':'');e.textContent=i+1;e.setAttribute('aria-label',`메모 ${i+1}`);e.style.left=g.x+n.x*w+'px';e.style.top=g.y+n.y*h+'px';e.dataset.i=i;o.pins.append(e)})}
  $('#zoom').textContent=Math.round(view.s*100)+'%';$('#soft').hidden=!soft||DEMO;if(soft)$('#relink').hidden=!panes.some(o=>p.v[o.v]?.from&&!SRC.has(sk(p,o.v)))}
 function zoom(f,px,py){if(!P()?.ready)return;const b=base();px??=b.W/2;py??=b.H/2;const s=Math.max(1,Math.min(16,view.s*f)),k=1/s-1/view.s;view.x+=(px-b.W/2)*k;view.y+=(py-b.H/2)*k;view.s=s;layout()}
-function wire(o){if(o.none)return;const el=o.el;let d=null,last=null;
+function wire(o){const el=o.el,F=finger(o);let d=null,last=null;
  const at=e=>{const r=el.getBoundingClientRect(),b=base(o.v),g=origin(b);return{x:(e.clientX-r.left-g.x)/(b.w*view.s),y:(e.clientY-r.top-g.y)/(b.h*view.s)}};
- el.addEventListener('wheel',e=>{e.preventDefault();const r=el.getBoundingClientRect();zoom(Math.exp(-e.deltaY*(e.ctrlKey?.012:.0025)),e.clientX-r.left,e.clientY-r.top)},{passive:false});
- el.onpointerdown=e=>{if(e.button)return;e.preventDefault();document.activeElement?.blur();const pin=e.target.closest('.pin');d={x:e.clientX,y:e.clientY,vx:view.x,vy:view.y,pin:pin?+pin.dataset.i:null,moved:false};if(pin){const n=N().pins[d.pin],q=at(e);d.ox=n.x-q.x;d.oy=n.y-q.y};el.setPointerCapture(e.pointerId)};
- el.onpointermove=e=>{if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;if(!d.moved&&Math.hypot(dx,dy)<5)return;d.moved=true;el.classList.add('drag');
+ el.addEventListener('wheel',e=>{e.preventDefault();if(o.none)return;const r=el.getBoundingClientRect();zoom(Math.exp(-e.deltaY*(e.ctrlKey?.012:.0025)),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+ el.onpointerdown=e=>{if(e.pointerType==='touch')return F.down(e);if(e.button||o.none)return;e.preventDefault();document.activeElement?.blur();const pin=e.target.closest('.pin');d={x:e.clientX,y:e.clientY,vx:view.x,vy:view.y,pin:pin?+pin.dataset.i:null,moved:false};if(pin){const n=N().pins[d.pin],q=at(e);d.ox=n.x-q.x;d.oy=n.y-q.y};el.setPointerCapture(e.pointerId)};
+ el.onpointermove=e=>{if(e.pointerType==='touch')return F.move(e);if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;if(!d.moved&&Math.hypot(dx,dy)<5)return;d.moved=true;el.classList.add('drag');
   if(d.pin!=null){const q=at(e),n=N().pins[d.pin];n.x=Math.max(0,Math.min(1,q.x+d.ox));n.y=Math.max(0,Math.min(1,q.y+d.oy));layout()}else{view.x=d.vx+dx/view.s;view.y=d.vy+dy/view.s;layout()}};
- el.onpointercancel=()=>{d=null;el.classList.remove('drag')};
- el.onpointerup=e=>{if(!d)return;const t=d;d=null;el.classList.remove('drag');
+ el.onpointercancel=e=>{if(e.pointerType==='touch')return F.cancel(e);d=null;el.classList.remove('drag')};
+ el.onpointerup=e=>{if(e.pointerType==='touch')return F.up(e);if(!d)return;const t=d;d=null;el.classList.remove('drag');
   if(t.moved){if(t.pin!=null)save();return}
   if(t.pin!=null)return select(t.pin);
   if(!last||e.timeStamp-last.t>450||Math.hypot(e.clientX-last.x,e.clientY-last.y)>10){last={t:e.timeStamp,x:e.clientX,y:e.clientY};if(active!=null){active=null;layout()}return}
-  last=null;if(!align&&o.v!==P().base)return;const q=at(e);if(q.x<0||q.y<0||q.x>1||q.y>1)return;
-  const n=N();n.pins.push({x:+q.x.toFixed(5),y:+q.y.toFixed(5),text:''});if(n.status!=='fix')n.status='fix';select(n.pins.length-1);save();drawStatus()}}
-function select(i){active=i;layout();drawNotes();$(`#n${i}`)?.focus()}
+  last=null;if(addPin(o,at(e)))select(N().pins.length-1)}}
+function addPin(o,q){if(!align&&o.v!==P().base||q.x<0||q.y<0||q.x>1||q.y>1)return false;const n=N();n.pins.push({x:+q.x.toFixed(5),y:+q.y.toFixed(5),text:''});n.status='fix';active=n.pins.length-1;layout();drawNotes();save();drawStatus();return true}
+function select(i){active=i;layout();drawNotes();if(NARROW.matches)sheet('notes');$(`#n${i}`)?.focus({preventScroll:NARROW.matches})}
+
+/* 손가락: 좌우로 밀기(사진 넘기기), 위로 밀기(목록), 두 손가락(확대), 길게 누르기(메모), 두 번 두드리기(확대/맞춤) */
+function finger(o){const el=o.el,pts=new Map(),box=$('#panes');let g=null,tap=null;
+ const rel=(x,y)=>{const r=el.getBoundingClientRect();return[x-r.left,y-r.top]},at=(x,y)=>{const[a,c]=rel(x,y),b=base(o.v),q=origin(b);return{x:(a-q.x)/(b.w*view.s),y:(c-q.y)/(b.h*view.s)}};
+ const two=()=>{const[a,b]=[...pts.values()];return{d:Math.hypot(a.x-b.x,a.y-b.y)||1,x:(a.x+b.x)/2,y:(a.y+b.y)/2}},stop=()=>{clearTimeout(g?.t);box.style.transform=''};
+ const pan=p=>({kind:'pan',x:p.x,y:p.y,vx:view.x,vy:view.y});
+ return{
+ down(e){e.preventDefault();document.activeElement?.blur();$('#menu').classList.remove('open');try{el.setPointerCapture(e.pointerId)}catch{}pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pts.size===2){stop();if(g?.kind==='hold')return;g={kind:'pinch',...two()};return}if(pts.size>2)return;
+  const pin=e.target.closest('.pin');g={kind:null,x:e.clientX,y:e.clientY,vx:view.x,vy:view.y,time:e.timeStamp,pin:pin?+pin.dataset.i:null};
+  if(g.pin!=null){const n=N().pins[g.pin],q=at(e.clientX,e.clientY);g.ox=n.x-q.x;g.oy=n.y-q.y}
+  else if(!o.none){const s=g;s.t=setTimeout(()=>{if(g===s&&!s.kind){s.kind=addPin(o,at(s.x,s.y))?'hold':'none';if(s.kind==='hold')navigator.vibrate?.(15)}},480)}},
+ move(e){if(!pts.has(e.pointerId)||!g)return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(g.kind==='pinch'){if(pts.size<2||o.none)return;const n=two(),[x,y]=rel(n.x,n.y);view.x+=(n.x-g.x)/view.s;view.y+=(n.y-g.y)/view.s;zoom(n.d/g.d,x,y);Object.assign(g,n);return}
+  const dx=e.clientX-g.x,dy=e.clientY-g.y;
+  if(!g.kind){if(Math.hypot(dx,dy)<10)return;clearTimeout(g.t);g.kind=g.pin!=null?'pin':view.s>1.02?'pan':Math.abs(dx)>Math.abs(dy)?'swipe':dy<0?'up':'none'}
+  if(g.kind==='pin'){const q=at(e.clientX,e.clientY),n=N().pins[g.pin];n.x=Math.max(0,Math.min(1,q.x+g.ox));n.y=Math.max(0,Math.min(1,q.y+g.oy));layout()}
+  else if(g.kind==='pan'){view.x=g.vx+dx/view.s;view.y=g.vy+dy/view.s;layout()}
+  else if(g.kind==='swipe'){const end=dx>0?!photos[cur-1]:!photos[cur+1];box.style.transform=`translateX(${end?dx*.25:dx}px)`}},
+ up(e){if(!pts.delete(e.pointerId)||!g)return;const s=g,dx=e.clientX-s.x,dy=e.clientY-s.y;stop();
+  if(s.kind==='pinch'){g=pts.size?pan([...pts.values()][0]):null;return}g=null;
+  if(s.kind==='hold')return select(N().pins.length-1);if(s.kind==='pin')return save();
+  if(s.kind==='swipe'){const fast=Math.abs(dx)/(e.timeStamp-s.time||1)>.45;if(Math.abs(dx)>box.clientWidth*.22||(fast&&Math.abs(dx)>30))slide(dx<0?1:-1);return}
+  if(s.kind==='up'){if(dy<-50)sheet('side');return}if(s.kind)return;
+  if(s.pin!=null)return select(s.pin);
+  if(tap&&e.timeStamp-tap.t<320&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<30){tap=null;if(view.s>1.02)fit();else if(!o.none)zoom(2.5,...rel(e.clientX,e.clientY));return}
+  tap={t:e.timeStamp,x:e.clientX,y:e.clientY};if(active!=null){active=null;layout()}},
+ cancel(e){pts.delete(e.pointerId);stop();if(g?.kind==='pin'||g?.kind==='hold')save();g=null}}}
+function slide(d){const was=cur;step(d);if(cur!==was&&!matchMedia('(prefers-reduced-motion:reduce)').matches)$('#panes').animate([{transform:`translateX(${d*35}%)`,opacity:.3},{transform:'none',opacity:1}],{duration:170,easing:'ease-out'})}
+
+/* 아래에서 올라오는 목록과 메모 (좁은 화면) */
+function sheet(name){for(const k of ['side','notes'])$('#'+k).classList.toggle('up',k===name);$('#shade').hidden=name!=='side';document.body.classList.toggle('noting',name==='notes');if(!name&&NARROW.matches)document.activeElement?.blur();if(name==='side')document.querySelector('.item[aria-current=true]')?.scrollIntoView({block:'center'})}
 
 /* 메모 */
-function drawNotes(){if(!P().ready){$('#notes').innerHTML=`<h2>${esc(P().id)}</h2>`;return}const p=P(),n=N(),box=$('#notes'),B=p.v[p.base],pk=ORDER.filter(k=>p.v[k]?.w&&k!==p.base).pop(),A=p.v[pk];
+function drawNotes(){if(!P().ready){$('#notes').innerHTML=`${GRAB}<h2>${esc(P().id)}</h2>`;return}const p=P(),n=N(),box=$('#notes'),B=p.v[p.base],pk=ORDER.filter(k=>p.v[k]?.w&&k!==p.base).pop(),A=p.v[pk];
  const crop=A&&pk!=='o'&&(Math.abs(A.w-B.w)>20||Math.abs(A.h-B.h)>20),off=ORDER.filter(k=>p.v[k]?.ok===false),bad=ORDER.filter(k=>p.v[k]?.err);
- box.innerHTML=`<h2>${esc(p.id)}</h2><div class="seg" id="status" role="group" aria-label="진행 상태">${Object.entries(ST).map(([k,t])=>`<button data-s="${k}" aria-pressed="${n.status===k}">${t}</button>`).join('')}</div>
+ box.innerHTML=`${GRAB}<h2>${esc(p.id)}</h2><div class="seg" id="status" role="group" aria-label="진행 상태">${Object.entries(ST).map(([k,t])=>`<button data-s="${k}" aria-pressed="${n.status===k}">${t}</button>`).join('')}</div>
  ${A&&A.hash===B.hash?`<div class="warn">${NAME[p.base]} 파일이 ${NAME[pk]} 파일과 완전히 같습니다. 수정이 누락됐을 수 있습니다.</div>`:''}
  ${off.length?`<div class="warn">${off.map(k=>NAME[k]).join(', ')} 사진의 위치를 자동으로 맞추지 못했습니다. 서로 다른 사진이 연결된 것은 아닌지 확인해 주세요.</div>`:''}
  ${bad.length?`<div class="warn">${bad.map(k=>NAME[k]).join(', ')} 파일을 읽지 못했습니다. "사진 추가"에서 다시 넣어 주세요.</div>`:''}
  ${crop?`<div class="warn">${NAME[p.base]}에서 ${NAME[pk]}과 다르게 잘렸습니다. "위치 맞춤"을 끄면 전체를 비교할 수 있습니다.</div>`:''}
  ${n.status!=='fix'&&(n.pins.length||n.memo.trim())?'<p class="empty">이 메모는 전달 파일에 "참고 코멘트"로 들어갑니다. 꼭 고쳐야 하면 "수정 요청"을 선택하세요.</p>':''}
- <h3>위치별 메모</h3>${n.pins.length?'':'<p class="empty">사진에서 아쉬운 곳을 더블클릭하면 번호와 메모 칸이 생깁니다.</p>'}
+ <h3>위치별 메모</h3>${n.pins.length?'':`<p class="empty">사진에서 아쉬운 곳을 ${PHONE?'길게 누르면':'더블클릭하면'} 번호와 메모 칸이 생깁니다.</p>`}
  ${n.pins.map((q,i)=>`<div class="note"><b>${i+1}</b><textarea id="n${i}" data-i="${i}" aria-label="메모 ${i+1}" placeholder="예: 턱선을 조금 더 자연스럽게">${esc(q.text)}</textarea><button class="del" data-i="${i}" aria-label="메모 ${i+1} 삭제">삭제</button></div>`).join('')}
  <h3>사진 전체 메모</h3><textarea id="memo" aria-label="사진 전체 메모" placeholder="예: 전체적으로 조금 더 밝게">${esc(n.memo)}</textarea>`;
  box.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{n.status=b.dataset.s;save();drawStatus();drawNotes()});
@@ -192,10 +233,12 @@ $('#nfile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f
 $('#export').onclick=()=>{const l=targets(),d=$('#dlg'),left=photos.filter(p=>!N(p.id).status).length,wait=photos.filter(p=>!p.ready).length,blank=l.filter(p=>N(p.id).pins.some(q=>!q.text.trim())||(!N(p.id).pins.length&&!N(p.id).memo.trim()));
  d.innerHTML=`<h2>전달 파일 만들기</h2><div>${l.length?`전달 내용: ${summary()}`:'아직 수정 요청이나 코멘트가 없습니다.'}</div>
  ${wait?`<div class="warn">준비되지 않은 사진 ${wait}장은 PDF에서 빠집니다.</div>`:''}${left?`<div class="warn">아직 확인하지 않은 사진이 ${left}장 있습니다.</div>`:''}${blank.length?`<div class="warn">내용이 비어 있는 요청이 있습니다: ${esc(blank.map(p=>p.id).join(', '))}</div>`:''}
- <textarea readonly aria-label="전달할 텍스트">${esc(makeText())}</textarea><div class="row"><button class="main" id="mk" ${l.length?'':'disabled'}>PDF 저장</button><button id="cp" ${l.length?'':'disabled'}>텍스트 복사</button><button id="cl">닫기</button></div><p id="msg" role="status"></p>`;
+ <textarea readonly aria-label="전달할 텍스트">${esc(makeText())}</textarea><div class="row"><button class="main" id="mk" ${l.length?'':'disabled'}>PDF ${PHONE?'만들기':'저장'}</button><button id="cp" ${l.length?'':'disabled'}>텍스트 복사</button><button id="cl">닫기</button></div><p id="msg" role="status"></p>`;
  d.showModal();const msg=t=>d.querySelector('#msg').textContent=t;d.querySelector('#cl').onclick=()=>d.close();
  d.querySelector('#cp').onclick=async()=>{const t=d.querySelector('textarea');try{await navigator.clipboard.writeText(t.value)}catch{t.select();document.execCommand('copy')}msg('텍스트를 복사했습니다.')};
- d.querySelector('#mk').onclick=async e=>{e.target.disabled=true;try{const name='추가보정요청_'+stamp(),f=await makePdf((a,b)=>msg(`PDF 만드는 중 ${a}/${b}`));saveFile(f,name+'.pdf');msg(`다운로드 폴더에 저장했습니다: ${name}.pdf (${(f.size/1e6).toFixed(0)}MB)`)}catch(x){msg('만들지 못했습니다. '+x.message)}e.target.disabled=false}};
+ d.querySelector('#mk').onclick=async e=>{e.target.disabled=true;try{const name='추가보정요청_'+stamp(),f=await makePdf((a,b)=>msg(`PDF 만드는 중 ${a}/${b}`));const file=new File([f],name+'.pdf',{type:'application/pdf'}),mb=(f.size/1e6).toFixed(1);
+   if(PHONE&&navigator.canShare?.({files:[file]})){msg(`PDF를 만들었습니다 (${mb}MB). `);const b=document.createElement('button');b.className='main';b.textContent='공유하거나 저장하기';b.onclick=()=>navigator.share({files:[file]}).catch(x=>{if(x.name!=='AbortError'){saveFile(f,name+'.pdf')}});d.querySelector('#msg').append(b);b.scrollIntoView({block:'nearest'})}
+   else{saveFile(f,name+'.pdf');msg(`다운로드 폴더에 저장했습니다: ${name}.pdf (${mb}MB)`)}}catch(x){msg('만들지 못했습니다. '+x.message)}e.target.disabled=false}};
 
 /* 조작 */
 function pick(v){if(mode==='side'){if(shown[v]&&Object.values(shown).filter(Boolean).length===1)return;shown[v]=!shown[v];drawPanes()}else{one=v;panes.forEach(o=>o.el.hidden=o.v!==v);buttons();layout()}}
@@ -208,6 +251,17 @@ addEventListener('keydown',e=>{if(!photos.length||!$('#setup').hidden||$('#dlg')
  if(num&&(e.altKey||e.target.tagName!=='TEXTAREA')){e.preventDefault();return num()}
  if(e.altKey)return;if(/TEXTAREA|SELECT/.test(e.target.tagName)){if(e.key==='Escape')e.target.blur();return}
  const k={ArrowLeft:()=>step(-1),ArrowRight:()=>step(1)}[e.key];if(k){e.preventDefault();k()}});
+/* 좁은 화면의 버튼과 손잡이 */
+$('#menub').onclick=e=>{const on=$('#menu').classList.toggle('open');e.currentTarget.setAttribute('aria-expanded',on)};
+$('#menu').addEventListener('click',()=>$('#menu').classList.remove('open'));
+$('#shade').onclick=()=>sheet(null);$('#dlist').onclick=()=>sheet('side');$('#dnote').onclick=()=>sheet('notes');
+$('#dok').onclick=()=>{const n=N();n.status=n.status==='ok'?'':'ok';save();drawStatus();drawNotes()};
+{let y=null,swiped=false;const hit=e=>e.target.closest?.('.grab,#dock');addEventListener('pointerdown',e=>{y=hit(e)?e.clientY:null;swiped=false});
+ addEventListener('pointerup',e=>{if(y===null)return;const d=e.clientY-y;y=null;swiped=Math.abs(d)>30;if(d>40)sheet(null);else if(d<-30&&!$('#side').classList.contains('up'))sheet('side')});
+ addEventListener('click',e=>{if(swiped&&hit(e)){swiped=false;e.stopPropagation();e.preventDefault()}else if(e.target.closest?.('.grab'))sheet(null)},true)}
+NARROW.addEventListener('change',()=>{sheet(null);mode=NARROW.matches?'one':'side';if(photos.length){drawPanes();drawNotes()}});
+/* 화면 키보드가 메모 칸을 가리지 않게 올립니다 */
+if(window.visualViewport){const v=visualViewport,f=()=>document.body.style.setProperty('--kb',v.scale>1.01?'0px':Math.max(0,Math.round(innerHeight-v.height-v.offsetTop))+'px');v.addEventListener('resize',f);v.addEventListener('scroll',f)}
 new ResizeObserver(()=>photos.length&&layout()).observe($('#panes'));
 
 /* 사진 넣기 화면 */
@@ -217,21 +271,43 @@ async function take(k,get){reading++;info[k]='읽는 중';drawSetup();try{const 
   info[k]=[r.files.length?'':'사용할 수 있는 사진이 없습니다.',r.bad.length?`지원하지 않는 형식 ${r.bad.length}장 제외 (JPG로 변환해 주세요)`:'',r.dup?`이름이 같은 사진 ${r.dup}장 제외`:''].filter(Boolean).join(' ')}
  catch(e){info[k]=e.message}finally{reading--;drawSetup()}}
 function drawSetup(){const size=g=>Object.keys(g.m).length,pairs=groups.filter(g=>size(g)>1),lone=groups.filter(g=>size(g)===1&&!g.id),fresh=groups.some(g=>Object.values(g.m).some(f=>f.fresh));
- $('#setup').innerHTML=`<div><div class="top"><b>picdiff</b><div><button id="tut">사용법 따라 하기</button>${$('.links').outerHTML}</div></div><h2>${photos.length?'사진 추가':'원본과 보정본을 나란히 비교하고, 수정 요청을 한 번에 정리하세요'}</h2>
- <p>${photos.length?'추가할 사진을 넣으면 기존 메모는 그대로 두고 이어 붙입니다. 이미 준비된 사진은 다시 처리하지 않습니다.':'사진 폴더나 받은 ZIP 파일을 그대로 넣어 주세요. 파일 이름으로 짝을 찾고, 자르기와 기울기 차이도 맞춰 드립니다.'}</p>
- <p class="safe">사진은 서버로 올라가지 않고, 이 컴퓨터의 브라우저 안에서만 처리됩니다.</p>${Files.HANDLE?'':'\n <p class="empty">이 브라우저에서도 모두 쓸 수 있습니다. 최신 Chrome이나 Edge에서는 다시 열었을 때 원본 폴더 연결까지 이어집니다.</p>'}
- <div id="cards">${slots.map(k=>{const n=groups.filter(g=>g.m[k]).length;return`<section class="card${n?' has':''}" data-k="${k}"><b>${NAME[k]}</b><p>${n?`${n}장 `:info[k]?'':'폴더나 ZIP을 여기로 끌어다 놓으세요'}${esc(info[k]||'')}</p><div class="row"><button data-dir>폴더 선택</button><button data-file>ZIP·사진 선택</button></div></section>`}).join('')}</div>
+ $('#setup').innerHTML=`<div>${INAPP?'<div class="inapp"><p>앱 안에서는 사진 선택이나 저장이 막힐 수 있습니다. 화면 구석의 메뉴(⋯)에서 <b>외부 브라우저로 열기</b>를 누르거나, 주소를 복사해 Safari나 Chrome에서 열어 주세요.</p><button id="copy">주소 복사</button></div>':''}<div class="top"><b>picdiff</b><div><button id="tut">사용법 따라 하기</button>${$('.links').outerHTML}</div></div><h2>${photos.length?'사진 추가':'원본과 보정본을 겹쳐 비교하고, 수정 요청을 한 번에 정리하세요'}</h2>
+ <p>${photos.length?'추가할 사진을 넣으면 기존 메모는 그대로 두고 이어 붙입니다. 이미 준비된 사진은 다시 처리하지 않습니다.':PHONE?'받은 ZIP을 그대로 고르거나 앨범에서 골라 주세요. 폰에서는 한 번에 20장 정도까지를 권합니다. 많으면 PC가 편합니다.':'사진 폴더나 받은 ZIP 파일을 그대로 넣어 주세요. 파일 이름으로 짝을 찾고, 자르기와 기울기 차이도 맞춰 드립니다.'}</p>
+ <p class="safe">사진은 서버로 올라가지 않고, 이 기기의 브라우저 안에서만 처리됩니다.</p>${Files.HANDLE||PHONE?'':'\n <p class="empty">이 브라우저에서도 모두 쓸 수 있습니다. 최신 Chrome이나 Edge에서는 다시 열었을 때 원본 폴더 연결까지 이어집니다.</p>'}
+ <div id="cards">${slots.map(k=>{const n=groups.filter(g=>g.m[k]).length;return`<section class="card${n?' has':''}" data-k="${k}"><b>${NAME[k]}</b><p>${n?`${n}장 `:info[k]?'':PHONE?'받은 ZIP이나 앨범 사진을 골라 주세요':'폴더나 ZIP을 여기로 끌어다 놓으세요'}${esc(info[k]||'')}</p><div class="row">${PHONE?'<button data-kind="zip">ZIP 선택</button><button data-kind="album">앨범에서 선택</button>':'<button data-kind="dir">폴더 선택</button><button data-kind="file">ZIP·사진 선택</button>'}</div></section>`}).join('')}</div>
  ${slots.length<ORDER.length?`<button id="more">+ ${NAME[ORDER[slots.length]]} 추가</button>`:''}
- ${lone.length&&pairs.length+lone.length>0&&new Set(groups.flatMap(g=>Object.keys(g.m))).size>1?`<h3>짝을 찾지 못한 사진 ${lone.length}장</h3><p>연결할 사진을 골라 주세요. 그대로 두면 비교에서 빠집니다.</p><table class="pairs">${lone.map(g=>{const k=Object.keys(g.m)[0],c=groups.filter(q=>q!==g&&!q.m[k]);return`<tr><td>${NAME[k]}</td><td>${esc(g.m[k].name)}</td><td><select data-g="${groups.indexOf(g)}" aria-label="${esc(g.m[k].name)}에 연결할 사진"><option value="">연결 안 함</option>${c.map(q=>`<option value="${groups.indexOf(q)}">${esc(Object.entries(q.m).map(([v,f])=>`${NAME[v]} ${f.name}`)[0])}</option>`).join('')}</select></td></tr>`}).join('')}</table>`:''}
- <div class="foot row"><button class="main" id="begin" ${pairs.length&&fresh&&!reading?'':'disabled'}>${pairs.length?`${pairs.length}장 비교 시작`:'비교 시작'}</button>${photos.length?'<button id="back">돌아가기</button><button id="reset">모두 지우고 새로 시작</button>':''}<span class="empty">${pairs.length?'':'두 가지 이상을 넣으면 시작할 수 있습니다.'}</span></div></div>`;
+ ${finding||canFind()?`<div class="find"><span>${finding||'이름이 달라 짝을 찾지 못한 사진이 있습니다. 사진 내용을 비교해 찾을 수 있습니다.'}</span>${finding?'':'<button class="main" id="find">사진 내용으로 짝 찾기</button>'}</div>`:''}
+ ${lone.length&&pairs.length+lone.length>0&&new Set(groups.flatMap(g=>Object.keys(g.m))).size>1?`<h3>짝을 찾지 못한 사진 ${lone.length}장</h3><p>연결할 사진을 골라 주세요. 그대로 두면 비교에서 빠집니다.</p><table class="pairs">${lone.map(g=>{const k=Object.keys(g.m)[0],c=groups.filter(q=>q!==g&&!q.m[k]);return`<tr><td>${NAME[k]}</td><td>${g.m[k].thumb?`<img alt="" src="${g.m[k].thumb}">`:''}${esc(g.m[k].name)}</td><td><select data-g="${groups.indexOf(g)}" aria-label="${esc(g.m[k].name)}에 연결할 사진"><option value="">연결 안 함</option>${c.map(q=>`<option value="${groups.indexOf(q)}">${esc(Object.entries(q.m).map(([v,f])=>`${NAME[v]} ${f.name}`)[0])}</option>`).join('')}</select></td></tr>`}).join('')}</table>`:''}
+ <div class="foot row"><button class="main" id="begin" ${pairs.length&&fresh&&!reading&&!finding?'':'disabled'}>${pairs.length?`${pairs.length}장 비교 시작`:'비교 시작'}</button>${photos.length?'<button id="back">돌아가기</button><button id="reset">모두 지우고 새로 시작</button>':''}<span class="empty">${pairs.length?'':'두 가지 이상을 넣으면 시작할 수 있습니다.'}</span></div></div>`;
  const box=$('#setup');
- box.querySelectorAll('.card').forEach(c=>{const k=c.dataset.k,ask=async dir=>{const l=Files.pick(dir);let r;try{r=await l}catch(e){info[k]=e.message;return drawSetup()}if(r?.length)take(k,async()=>r)};
-  c.querySelector('[data-dir]').onclick=()=>ask(true);c.querySelector('[data-file]').onclick=()=>ask(false);
+ box.querySelectorAll('.card').forEach(c=>{const k=c.dataset.k,ask=async kind=>{const l=Files.pick(kind);let r;try{r=await l}catch(e){info[k]=e.message;return drawSetup()}if(r?.length)take(k,async()=>r)};
+  c.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>ask(b.dataset.kind));
   c.ondragover=e=>{e.preventDefault();c.classList.add('over')};c.ondragleave=e=>{if(!c.contains(e.relatedTarget))c.classList.remove('over')};c.ondrop=e=>{e.preventDefault();e.stopPropagation();c.classList.remove('over');const l=Files.dropped(e.dataTransfer);take(k,()=>l)}});
  box.querySelectorAll('[data-g]').forEach(s=>s.onchange=()=>{const g=groups[s.dataset.g],q=groups[s.value];if(!q)return;Object.assign(q.m,g.m);groups.splice(groups.indexOf(g),1);drawSetup()});
  const on=(s,f)=>{const b=box.querySelector(s);if(b)b.onclick=f};
- on('#tut',()=>$('#guide').click());on('#more',()=>{slots=ORDER.slice(0,slots.length+1);drawSetup()});on('#begin',begin);on('#back',()=>{box.hidden=true});
+ on('#tut',()=>$('#guide').click());on('#find',find);on('#copy',async e=>{const u=location.origin+location.pathname;try{await navigator.clipboard.writeText(u);e.target.textContent='복사했습니다'}catch{e.target.textContent=u}});on('#more',()=>{slots=ORDER.slice(0,slots.length+1);drawSetup()});on('#begin',begin);on('#back',()=>{box.hidden=true});
  on('#reset',async()=>{if(!confirm('이 브라우저에 저장된 사진 미리보기와 메모를 모두 지웁니다. 되돌릴 수 없습니다.\n메모가 필요하면 먼저 "메모 보내기"로 저장해 주세요. 지울까요?'))return;clearTimeout(timer);timer=null;busy.clear();await Store.clear();delete LS[KEY];delete LS.cur;$('#saved').className='';location.reload()})}
+/* 이름이 다른 사진끼리 내용으로 짝 찾기: 밝기 지문으로 후보를 추리고, 실제로 겹쳐 본 점수가 높은 순서로 잇습니다 */
+let finding='';
+const lonely=()=>groups.filter(g=>!g.id&&Object.keys(g.m).length===1);
+const canFind=()=>{const l=lonely();return !reading&&l.some(g=>{const k=Object.keys(g.m)[0];return !g.m[k].tried&&groups.some(q=>q!==g&&!q.m[k])})};
+async function find(){const ws=Array.from({length:POOL},worker);const say=t=>{finding=t;drawSetup()};
+ const each=async(l,fn,t)=>{let i=0,n=0;await Promise.all(ws.map(async w=>{while(i<l.length){const x=l[i++];await fn(x,w);if(++n%4===0||n===l.length)say(`${t} ${n}/${l.length}`)}}))};
+ try{say('사진을 비교하고 있습니다.');const lone=new Set(lonely());
+  /* 가장 최근 버전끼리 비교해야 보정 차이가 작습니다 */
+  const sigs=new Map(),face=g=>ORDER.filter(k=>g.m[k]).pop(),sig=g=>sigs.get(g.m[face(g)]);
+  const sign=l=>each(l.filter(g=>!sig(g)),async(g,w)=>{const k=face(g),f=g.m[k];try{const b=f.get?await f.get():await Store.get(`${g.id}|${k}|p`),r=await w('sign',{blob:b});f.thumb??=URL.createObjectURL(r.t);sigs.set(f,r)}catch{}},'사진 읽는 중');
+  await sign([...lone]);
+  for(const k of ORDER){const own=[...lone].filter(g=>groups.includes(g)&&g.m[k]&&Object.keys(g.m).length===1),to=groups.filter(q=>!q.m[k]&&(q.id||Object.keys(q.m).length>1||ORDER.indexOf(face(q))<ORDER.indexOf(k)));if(!own.length||!to.length)continue;await sign(to);
+   const near=new Map();for(const g of own){const a=sig(g);if(a)near.set(g,to.filter(sig).map(q=>({g,q,c:a.f.reduce((s,v,i)=>s+v*sig(q).f[i],0)})).sort((x,y)=>y.c-x.c))}
+   /* 닮은 후보 셋을 먼저 겹쳐 보고, 맞는 것이 없을 때만 더 찾습니다 */
+   const link=async(from,upto)=>{const jobs=[...near].filter(([g])=>groups.includes(g)).flatMap(([,l])=>l.filter(j=>groups.includes(j.q)&&!j.q.m[k]).slice(from,upto));
+    await each(jobs,async(j,w)=>{j.s=await w('alike',{a:sig(j.g).g,b:sig(j.q).g}).catch(()=>0)},`${NAME[k]} 짝 찾는 중`);
+    for(const{g,q,s}of jobs.sort((x,y)=>y.s-x.s)){if(s<.2||!groups.includes(g)||q.m[k])continue;Object.assign(q.m,g.m);groups.splice(groups.indexOf(g),1)}};
+   await link(0,3);await link(0,6)}
+  for(const g of lonely())for(const k in g.m)g.m[k].tried=true}
+ catch(e){alert('짝을 찾지 못했습니다. '+e.message)}finally{ws.forEach(w=>w.end());finding='';drawSetup()}}
+
 /* 창 밖에 잘못 놓아도 사진이 새 화면으로 열리지 않게 합니다 */
 for(const t of ['dragover','drop'])addEventListener(t,e=>e.preventDefault());
 function begin(){const ids=new Set(photos.map(p=>p.id)),was=P()?.id;
@@ -239,9 +315,8 @@ function begin(){const ids=new Set(photos.map(p=>p.id)),was=P()?.id;
   if(!p){const s=Files.stem(g.m[ks[0]].name).replaceAll('|','_');let id=s,n=2;while(ids.has(id))id=`${s} (${n++})`;ids.add(id);photos.push(p={id,v:{},ready:false,rev:0})}
   for(const k of ks){const f=g.m[k];if(!f.fresh)continue;SRC.set(sk(p,k),f);const d=p.v[k];if(d&&d.w&&d.file===f.name&&d.size===f.size){d.from=f.from;continue}p.v[k]={file:f.name,size:f.size,from:f.from};p.ready=p.fail=false;p.rev++}}
  photos.sort((a,b)=>a.id.localeCompare(b.id,'ko',{numeric:true}));keep();keepRoots();open(was)}
-function open(id){VS=ORDER.filter(k=>photos.some(p=>p.v[k]));$('#setup').hidden=true;versions();$('#list').innerHTML='';cur=Math.max(0,photos.findIndex(p=>p.id===id));drawList();go(cur);pump()}
+function open(id){sheet(null);VS=ORDER.filter(k=>photos.some(p=>p.v[k]));$('#setup').hidden=true;versions();$('#list').innerHTML='';cur=Math.max(0,photos.findIndex(p=>p.id===id));drawList();go(cur);pump()}
 $('#add').onclick=()=>DEMO?Guide.end():setup();
-$('#copy').onclick=async()=>{try{if(navigator.share)await navigator.share({title:document.title,url:location.origin+location.pathname});else{await navigator.clipboard.writeText(location.origin+location.pathname);$('#copy').textContent='복사했습니다'}}catch(e){if(e.name!=='AbortError')$('#copy').textContent=location.origin+location.pathname}};
 
 /* 새로고침 뒤 원본 파일 다시 연결 (Chrome·Edge) */
 async function relink(ask){const ok=new Map();let left=0;for(const p of photos)for(const k in p.v){const d=p.v[k];if(!d.from||SRC.has(sk(p,k)))continue;const r=d.from.root;if(!ok.has(r))ok.set(r,await Files.allowed(r,ask).catch(()=>false));
