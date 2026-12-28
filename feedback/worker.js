@@ -1,6 +1,6 @@
-/* 의견 보내기: 사이트에서 받은 의견을 비공개 레포의 이슈로 등록합니다 (Cloudflare Workers) */
+/* 의견 보내기: 사이트에서 받은 의견을 공개 레포의 이슈로 등록합니다 (Cloudflare Workers) */
 const TYPES={bug:'안 돼요',annoy:'불편해요',wish:'있으면 좋겠어요'};
-const MAX={body:20000,text:3000,contact:200,info:4000};
+const MAX={body:20000,text:3000,info:4000};
 
 /* 사용자가 쓴 글이 멘션, 링크, 이미지로 바뀌지 않게 코드 블록에 넣습니다 */
 const block=s=>{const f='`'.repeat(Math.max(3,...(s.match(/`+/g)||[]).map(x=>x.length+1)));return `${f}text\n${s}\n${f}`};
@@ -22,12 +22,12 @@ export default{async fetch(req,env){
 
  let j;try{const t=await req.text();if(t.length>MAX.body)return say(413,'size');j=JSON.parse(t)}catch{return say(400,'json')}
  if(j?.website)return say(201,'ok'); /* 사람에게 안 보이는 칸을 채운 자동 등록 프로그램 */
- const type=Object.hasOwn(TYPES,j?.type)?TYPES[j.type]:'',text=cut(j?.text,MAX.text),contact=cut(j?.contact,MAX.contact),info=cut(j?.info,MAX.info);
+ const type=Object.hasOwn(TYPES,j?.type)?TYPES[j.type]:'',text=cut(j?.text,MAX.text),info=cut(j?.info,MAX.info);
  if(!type||!text)return say(400,'empty');
  if(!env.GITHUB_TOKEN){console.error('GITHUB_TOKEN이 없습니다');return say(503,'setup')}
 
  const line=text.replace(/\s+/g,' '),title=`[${type}] ${line.slice(0,60)}${line.length>60?'…':''}`;
- const body=[block(text),contact&&`**연락처**\n${block(contact)}`,info&&`**기기 정보**\n${block(info)}`].filter(Boolean).join('\n\n');
+ const body=[block(text),info&&`**기기 정보**\n${block(info)}`,'<sub>picdiff 사이트의 "의견 보내기"로 들어온 익명 의견입니다.</sub>'].filter(Boolean).join('\n\n');
  let r;try{r=await fetch(`${env.GITHUB_API||'https://api.github.com'}/repos/${env.REPO}/issues`,{method:'POST',signal:AbortSignal.timeout(10000),
   headers:{Authorization:`Bearer ${env.GITHUB_TOKEN}`,Accept:'application/vnd.github+json','Content-Type':'application/json','User-Agent':'picdiff-feedback'},body:JSON.stringify({title,body})})}
  catch(e){console.error('GitHub 연결 실패',e.name);return say(502,'github')}

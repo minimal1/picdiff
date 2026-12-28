@@ -10,8 +10,9 @@ const good={type:'bug',text:'사진이 안 떠요\n@minimal1 #1 ![x](http://a.b/
 assert.deepEqual(await send(good),[201,'ok',1]);
 const [url,o]=sent[0],j=JSON.parse(o.body);
 assert.equal(url,'https://api.github.com/repos/me/box/issues');assert.equal(j.title,'[안 돼요] 사진이 안 떠요 @minimal1 #1 ![x](http://a.b/c)');
-assert.ok(j.body.startsWith('```text\n사진이')&&j.body.includes('**연락처**')&&j.body.includes('**기기 정보**'));
-await send({...good,text:'``` 탈출 ````',contact:'',info:''});assert.equal(JSON.parse(sent[0][1].body).body,'`````text\n``` 탈출 ````\n`````');
+assert.ok(j.body.startsWith('```text\n사진이')&&j.body.includes('**기기 정보**')&&j.body.includes('익명 의견'));
+assert.ok(!o.body.includes('a@b.c'),'공개 이슈에 연락처가 들어가면 안 됩니다');
+await send({...good,text:'``` 탈출 ````',info:''});assert.ok(JSON.parse(sent[0][1].body).body.startsWith('`````text\n``` 탈출 ````\n`````\n\n<sub>'));
 await send({...good,text:'가'.repeat(5000)});assert.ok(JSON.parse(sent[0][1].body).title.length<80);
 assert.deepEqual(await send(null,{method:'OPTIONS'}),[204,O,0]);
 assert.deepEqual(await send(good,{h:{Origin:'https://evil.example'}}),[403,'origin',0]);

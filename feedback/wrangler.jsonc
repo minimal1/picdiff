@@ -4,8 +4,8 @@
   "compatibility_date": "2025-09-01",
   "observability": { "enabled": true },
   "vars": {
-    // 의견이 이슈로 쌓일 비공개 레포
-    "REPO": "minimal1/picdiff-feedback",
+    // 의견이 이슈로 쌓일 레포 (공개 레포면 의견도 공개됩니다)
+    "REPO": "minimal1/picdiff",
     // 의견을 보낼 수 있는 사이트 (쉼표로 여러 개)
     "ORIGINS": "https://minimal1.github.io"
   },
