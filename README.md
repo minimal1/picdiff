@@ -9,7 +9,7 @@
 
 ## 특징
 
-- **사진을 업로드하지 않습니다.** 사진 처리부터 PDF 저장까지 모두 브라우저 안에서 합니다. "의견 보내기"를 누르면 적은 글이 이 레포의 공개 이슈로 올라가고, 기기 정보는 체크했을 때만 함께 올라갑니다.
+- **사진을 업로드하지 않습니다.** 사진 처리부터 PDF 저장까지 모두 브라우저 안에서 합니다.
 - **폴더나 ZIP을 그대로 넣습니다.** `_1차보정`, `-final`, `(1)`처럼 이름이 달라져도 짝을 찾습니다. 이름이 완전히 바뀐 사진은 내용을 비교해 찾습니다.
 - **잘리거나 기울어진 보정본도 겹쳐집니다.** Rust로 만든 85KB WASM 모듈이 위치, 회전, 배율을 맞춥니다.
 - **숫자 키로 번갈아 봅니다.** 원본부터 4차 보정까지 같은 자리에서 바꿔 보거나 나란히 볼 수 있습니다.
@@ -44,8 +44,6 @@ JPG, PNG, WebP를 지원합니다. HEIC와 RAW는 JPG로 변환해 주세요.
 | `site/files.js` | 폴더·ZIP 읽기, 파일 짝짓기 |
 | `site/worker.js` | 사진 축소, WASM 호출 |
 | `site/guide.js` | 샘플 사진과 따라 하기 가이드 |
-| `site/feedback.js` | 의견 보내기 창 |
-| `feedback/` | 의견을 이슈로 등록하는 Cloudflare Worker ([설정 방법](feedback/README.md)) |
 | `wasm/align.rs` | 특징점, RANSAC, 미세 조정으로 위치 맞춤 |
 
 `main`에 푸시하면 GitHub Actions가 `site/`를 GitHub Pages에 배포합니다.
@@ -57,6 +55,10 @@ JPG, PNG, WebP를 지원합니다. HEIC와 RAW는 JPG로 변환해 주세요.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&logoColor=000)](후원_주소)
 -->
+
+## 의견과 버그 제보
+
+[이슈](https://github.com/minimal1/picdiff/issues/new)로 남겨 주세요. 누구나 볼 수 있으니 사진이나 개인정보는 올리지 마세요.
 
 ## 만든 사람
 

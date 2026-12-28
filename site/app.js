@@ -43,7 +43,7 @@ let awake=null;function stay(on){if(!PHONE||!navigator.wakeLock||on===!!awake)re
 const lacks=p=>ORDER.some(k=>p.v[k]&&!p.v[k].w&&!p.v[k].err&&!SRC.has(sk(p,k)));
 const todo=p=>!p.ready&&!busy.has(p)&&!lacks(p);
 function pump(){while(idle.length||made<POOL){const p=[P(),...photos].find(p=>p&&todo(p));if(!p)break;const w=idle.pop()||(made++,worker());busy.add(p);
-  build(p,w).catch(e=>{console.error(e);Feedback.log(e,'사진 준비');p.ready=false;for(const k in p.v)if(!p.v[k].w)p.v[k].err=e.message}).finally(()=>{busy.delete(p);idle.push(w);keep();refresh(p);pump()})}
+  build(p,w).catch(e=>{console.error(e);p.ready=false;for(const k in p.v)if(!p.v[k].w)p.v[k].err=e.message}).finally(()=>{busy.delete(p);idle.push(w);keep();refresh(p);pump()})}
  stay(busy.size>0);drawStatus()}
 async function build(p,w){const rev=p.rev;
  for(const k of ORDER){const d=p.v[k];if(!d||d.w||d.err)continue;
@@ -51,7 +51,7 @@ async function build(p,w){const rev=p.rev;
   catch(e){d.err=e.message}}
  const ks=ORDER.filter(k=>p.v[k]?.w);if(!ks.length){p.fail=true;return}
  const base=ks.at(-1),others={};for(const k of ks)if(k!==base)others[k]=await Store.get(`${sk(p,k)}|p`);
- let r={};try{r=await w('align',{base:await Store.get(`${sk(p,base)}|p`),others})}catch(e){console.error(e);Feedback.log(e,'위치 맞춤')}
+ let r={};try{r=await w('align',{base:await Store.get(`${sk(p,base)}|p`),others})}catch(e){console.error(e);}
  if(p.rev!==rev)return;
  for(const k in others)Object.assign(p.v[k],r[k]||{m:[[1,0,0],[0,1,0]],ok:false});Object.assign(p.v[base],{m:[[1,0,0],[0,1,0]],ok:true});
  /* 새 보정본이 들어와 기준이 바뀌면 번호 위치도 옮깁니다 */
@@ -79,7 +79,7 @@ const GRAB='<button class="grab" aria-label="메모 닫기"></button>';
 
 /* 비교 화면 */
 function drawPanes(){const box=$('#panes'),p=P();box.innerHTML='';panes=[];$('#soft').hidden=true;buttons();
- if(!p.ready){box.innerHTML=`<div class="pane"><div class="none">${p.fail?'이 사진 파일을 읽지 못했습니다. "사진 추가"에서 다시 넣어 주세요.<br><button data-fb="bug">문제 알리기</button>':lacks(p)?'사진 준비가 끝나기 전에 창이 닫혔습니다. "사진 추가"에서 같은 사진을 다시 넣으면 이어집니다.':'사진을 준비하고 있습니다.'}</div></div>`;return}
+ if(!p.ready){box.innerHTML=`<div class="pane"><div class="none">${p.fail?'이 사진 파일을 읽지 못했습니다. "사진 추가"에서 다시 넣어 주세요.<br>'+ISSUE('문제 알리기'):lacks(p)?'사진 준비가 끝나기 전에 창이 닫혔습니다. "사진 추가"에서 같은 사진을 다시 넣으면 이어집니다.':'사진을 준비하고 있습니다.'}</div></div>`;return}
  for(const v of VS.filter(v=>mode==='side'?shown[v]:true)){const el=document.createElement('div'),d=p.v[v],none=!d?.w;el.className='pane';el.hidden=mode==='one'&&v!==one;
   el.innerHTML=(none?`<div class="none">${NAME[v]} 사진이 없습니다.</div>`:`<div class="frame"><img alt="${esc(p.id)} ${NAME[v]}" draggable="false"></div><div class="pins"></div>`)+`<div class="label">${NAME[v]}</div>`;
   box.append(el);const o={v,el,none,frame:el.querySelector('.frame'),img:el.querySelector('img'),pins:el.querySelector('.pins'),full:false};panes.push(o);wire(o);
@@ -189,6 +189,8 @@ const saveFile=(blob,name)=>{const a=document.createElement('a');a.href=URL.crea
 const stamp=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return`${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`};
 
 /* 메모마다 확대 사진을 넣을지: 마지막 선택을 기억합니다 */
+/* 의견은 GitHub 새 이슈 화면에서 받습니다 */
+const ISSUE=t=>`<a class="btn" href="https://github.com/minimal1/picdiff/issues/new" target="_blank" rel="noopener" title="GitHub에서 열립니다">${t}</a>`;
 const crops=()=>LS.crops!=='0';
 /* 브라우저 안에서 PDF를 바로 만듭니다. A4 한 쪽을 그림으로 그려 담습니다. */
 async function makePdf(tick){const C=crops(),W=1400,H=1980,M=87,R=W-M,out=[];let c,x,y;
@@ -236,11 +238,11 @@ $('#export').onclick=()=>{const l=targets(),d=$('#dlg'),left=photos.filter(p=>!N
  d.innerHTML=`<h2>전달 파일 만들기</h2><div>${l.length?`전달 내용: ${summary()}`:'아직 수정 요청이나 코멘트가 없습니다.'}</div>
  ${wait?`<div class="warn">준비되지 않은 사진 ${wait}장은 PDF에서 빠집니다.</div>`:''}${left?`<div class="warn">아직 확인하지 않은 사진이 ${left}장 있습니다.</div>`:''}${blank.length?`<div class="warn">내용이 비어 있는 요청이 있습니다: ${esc(blank.map(p=>p.id).join(', '))}</div>`:''}
  <textarea readonly aria-label="전달할 텍스트">${esc(makeText())}</textarea><label class="ck"><input type="checkbox" id="crops" ${crops()?'checked':''}> 메모마다 확대 사진 넣기 (${VS.map(v=>NAME[v].replace(' 보정','')).join('·')})</label><div class="row"><button class="main" id="mk" ${l.length?'':'disabled'}>PDF ${PHONE?'만들기':'저장'}</button><button id="cp" ${l.length?'':'disabled'}>텍스트 복사</button><button id="cl">닫기</button></div><p id="msg" role="status"></p><p id="ask" class="empty" hidden></p>`;
- d.showModal();d.querySelector('#crops').onchange=e=>{LS.crops=e.target.checked?'1':'0'};const msg=t=>{d.querySelector('#msg').textContent=t;d.querySelector('#ask').hidden=true},ask=(t,k)=>{const a=d.querySelector('#ask');a.hidden=!Feedback.on;a.innerHTML=`${t} <button data-fb="${k}">${k?'문제 알리기':'의견 보내기'}</button>`};d.querySelector('#cl').onclick=()=>d.close();
+ d.showModal();d.querySelector('#crops').onchange=e=>{LS.crops=e.target.checked?'1':'0'};const msg=t=>{d.querySelector('#msg').textContent=t;d.querySelector('#ask').hidden=true},ask=(t,k)=>{const a=d.querySelector('#ask');a.hidden=false;a.innerHTML=`${t} ${ISSUE(k?'문제 알리기':'의견 보내기')}`};d.querySelector('#cl').onclick=()=>d.close();
  d.querySelector('#cp').onclick=async()=>{const t=d.querySelector('textarea');try{await navigator.clipboard.writeText(t.value)}catch{t.select();document.execCommand('copy')}msg('텍스트를 복사했습니다.')};
  d.querySelector('#mk').onclick=async e=>{e.target.disabled=true;try{const name='추가보정요청_'+stamp(),f=await makePdf((a,b)=>msg(`PDF 만드는 중 ${a}/${b}`));const file=new File([f],name+'.pdf',{type:'application/pdf'}),mb=(f.size/1e6).toFixed(1);
    if(PHONE&&navigator.canShare?.({files:[file]})){msg(`PDF를 만들었습니다 (${mb}MB). `);const b=document.createElement('button');b.className='main';b.textContent='공유하거나 저장하기';b.onclick=()=>navigator.share({files:[file]}).catch(x=>{if(x.name!=='AbortError'){saveFile(f,name+'.pdf')}});d.querySelector('#msg').append(b);b.scrollIntoView({block:'nearest'})}
-   else{saveFile(f,name+'.pdf');msg(`다운로드 폴더에 저장했습니다: ${name}.pdf (${mb}MB)`)}if(!DEMO)ask('불편한 점이나 바라는 점이 있었나요?','')}catch(x){Feedback.log(x,'PDF');msg('만들지 못했습니다. '+x.message);ask('','bug')}e.target.disabled=false}};
+   else{saveFile(f,name+'.pdf');msg(`다운로드 폴더에 저장했습니다: ${name}.pdf (${mb}MB)`)}if(!DEMO)ask('불편한 점이나 바라는 점이 있었나요?','')}catch(x){msg('만들지 못했습니다. '+x.message);ask('','bug')}e.target.disabled=false}};
 
 /* 조작 */
 function pick(v){if(mode==='side'){if(shown[v]&&Object.values(shown).filter(Boolean).length===1)return;shown[v]=!shown[v];drawPanes()}else{one=v;panes.forEach(o=>o.el.hidden=o.v!==v);buttons();layout()}}
@@ -271,7 +273,7 @@ let groups=[],slots=[],info={},reading=0;
 function setup(){groups=photos.map(p=>({id:p.id,m:Object.fromEntries(ORDER.filter(k=>p.v[k]).map(k=>[k,{name:p.v[k].file,size:p.v[k].size,have:true}]))}));slots=ORDER.slice(0,Math.max(3,...VS.map(v=>ORDER.indexOf(v)+1)));info={};$('#setup').hidden=false;drawSetup()}
 async function take(k,get){reading++;info[k]='읽는 중';drawSetup();try{const r=await Files.photos(await get());for(const f of r.files)f.fresh=true;groups=Files.match(groups,{[k]:r.files});
   info[k]=[r.files.length?'':'사용할 수 있는 사진이 없습니다.',r.bad.length?`지원하지 않는 형식 ${r.bad.length}장 제외 (JPG로 변환해 주세요)`:'',r.dup?`이름이 같은 사진 ${r.dup}장 제외`:''].filter(Boolean).join(' ')}
- catch(e){Feedback.log(e,'파일 읽기');info[k]=e.message}finally{reading--;drawSetup()}}
+ catch(e){info[k]=e.message}finally{reading--;drawSetup()}}
 function drawSetup(){const size=g=>Object.keys(g.m).length,pairs=groups.filter(g=>size(g)>1),lone=groups.filter(g=>size(g)===1&&!g.id),fresh=groups.some(g=>Object.values(g.m).some(f=>f.fresh));
  $('#setup').innerHTML=`<div>${INAPP?'<div class="inapp"><p>앱 안에서는 사진 선택이나 저장이 막힐 수 있습니다. 화면 구석의 메뉴(⋯)에서 <b>외부 브라우저로 열기</b>를 누르거나, 주소를 복사해 Safari나 Chrome에서 열어 주세요.</p><button id="copy">주소 복사</button></div>':''}<div class="top"><b>picdiff</b><div><button id="tut">사용법 따라 하기</button>${$('.links').outerHTML}</div></div><h2>${photos.length?'사진 추가':'원본과 보정본을 겹쳐 비교하고, 수정 요청을 한 번에 정리하세요'}</h2>
  <p>${photos.length?'추가할 사진을 넣으면 기존 메모는 그대로 두고 이어 붙입니다. 이미 준비된 사진은 다시 처리하지 않습니다.':PHONE?'받은 ZIP을 그대로 고르거나 앨범에서 골라 주세요. 폰에서는 한 번에 20장 정도까지를 권합니다. 많으면 PC가 편합니다.':'사진 폴더나 받은 ZIP 파일을 그대로 넣어 주세요. 파일 이름으로 짝을 찾고, 자르기와 기울기 차이도 맞춰 드립니다.'}</p>
@@ -280,7 +282,7 @@ function drawSetup(){const size=g=>Object.keys(g.m).length,pairs=groups.filter(g
  ${slots.length<ORDER.length?`<button id="more">+ ${NAME[ORDER[slots.length]]} 추가</button>`:''}
  ${finding||canFind()?`<div class="find"><span>${finding||'이름이 달라 짝을 찾지 못한 사진이 있습니다. 사진 내용을 비교해 찾을 수 있습니다.'}</span>${finding?'':'<button class="main" id="find">사진 내용으로 짝 찾기</button>'}</div>`:''}
  ${lone.length&&pairs.length+lone.length>0&&new Set(groups.flatMap(g=>Object.keys(g.m))).size>1?`<h3>짝을 찾지 못한 사진 ${lone.length}장</h3><p>연결할 사진을 골라 주세요. 그대로 두면 비교에서 빠집니다.</p><table class="pairs">${lone.map(g=>{const k=Object.keys(g.m)[0],c=groups.filter(q=>q!==g&&!q.m[k]);return`<tr><td>${NAME[k]}</td><td>${g.m[k].thumb?`<img alt="" src="${g.m[k].thumb}">`:''}${esc(g.m[k].name)}</td><td><select data-g="${groups.indexOf(g)}" aria-label="${esc(g.m[k].name)}에 연결할 사진"><option value="">연결 안 함</option>${c.map(q=>`<option value="${groups.indexOf(q)}">${esc(Object.entries(q.m).map(([v,f])=>`${NAME[v]} ${f.name}`)[0])}</option>`).join('')}</select></td></tr>`}).join('')}</table>`:''}
- <p class="say empty">막히는 곳이 있나요? <button data-fb="">의견 보내기</button></p>
+ <p class="say empty">막히는 곳이 있나요? ${ISSUE('의견 보내기')}</p>
  <div class="foot row"><button class="main" id="begin" ${pairs.length&&fresh&&!reading&&!finding?'':'disabled'}>${pairs.length?`${pairs.length}장 비교 시작`:'비교 시작'}</button>${photos.length?'<button id="back">돌아가기</button><button id="reset">모두 지우고 새로 시작</button>':''}<span class="empty">${pairs.length?'':'두 가지 이상을 넣으면 시작할 수 있습니다.'}</span></div></div>`;
  const box=$('#setup');
  box.querySelectorAll('.card').forEach(c=>{const k=c.dataset.k,ask=async kind=>{const l=Files.pick(kind);let r;try{r=await l}catch(e){info[k]=e.message;return drawSetup()}if(r?.length)take(k,async()=>r)};
@@ -309,7 +311,7 @@ async function find(){const ws=Array.from({length:POOL},worker);const say=t=>{fi
     for(const{g,q,s}of jobs.sort((x,y)=>y.s-x.s)){if(s<.2||!groups.includes(g)||q.m[k])continue;Object.assign(q.m,g.m);groups.splice(groups.indexOf(g),1)}};
    await link(0,3);await link(0,6)}
   for(const g of lonely())for(const k in g.m)g.m[k].tried=true}
- catch(e){Feedback.log(e,'짝 찾기');alert('짝을 찾지 못했습니다. '+e.message)}finally{ws.forEach(w=>w.end());finding='';drawSetup()}}
+ catch(e){alert('짝을 찾지 못했습니다. '+e.message)}finally{ws.forEach(w=>w.end());finding='';drawSetup()}}
 
 /* 창 밖에 잘못 놓아도 사진이 새 화면으로 열리지 않게 합니다 */
 for(const t of ['dragover','drop'])addEventListener(t,e=>e.preventDefault());
