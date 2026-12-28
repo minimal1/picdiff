@@ -8,10 +8,14 @@ const INAPP=/Instagram|FBAN|FBAV|KAKAOTALK|NAVER\(inapp|Line\//i.test(navigator.
 
 const KEY='retouch-notes',ORDER=['o','a','b','c','d'],NAME={o:'원본',a:'1차 보정',b:'2차 보정',c:'3차 보정',d:'4차 보정'};
 const $=s=>document.querySelector(s),ST={'':'미확인',fix:'수정 요청',ok:'OK'};
-let photos=[],notes={},VS=[],cur=0,mode=NARROW.matches?'one':'side',shown={o:true,a:true,b:true,c:true,d:true},one='o',align=true,view={s:1,x:0,y:0},active=null,panes=[],timer=null;
+let photos=[],notes=Object.create(null),VS=[],cur=0,mode=NARROW.matches?'one':'side',shown={o:true,a:true,b:true,c:true,d:true},one='o',align=true,view={s:1,x:0,y:0},active=null,panes=[],timer=null;
 const SRC=new Map(),sk=(p,v)=>p.id+'|'+v; /* 이번에 고른 원본 파일. 새로고침하면 비워집니다 */
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const P=()=>photos[cur],N=(id=P().id)=>notes[id]??={status:'',memo:'',pins:[]};
+
+/* 저장된 메모와 불러온 메모는 정해진 모양으로만 받습니다. 사진 이름이 constructor, __proto__ 같아도 섞이지 않게 빈 객체에 담습니다 */
+const unit=v=>Math.max(0,Math.min(1,+v||0)),clean=n=>({status:typeof n?.status==='string'&&Object.hasOwn(ST,n.status)?n.status:'',memo:String(n?.memo??''),pins:(Array.isArray(n?.pins)?n.pins:[]).map(q=>({x:unit(q?.x),y:unit(q?.y),text:String(q?.text??'')}))});
+const tidy=j=>{const o=Object.create(null);for(const[k,n]of Object.entries(j??{}))o[k]=clean(n);return o};
 
 /* 사진 주소: 최근 것만 메모리에 둡니다 */
 const urls=new Map(),LIMIT={p:16,full:4};
@@ -228,7 +232,7 @@ $('#nout').onclick=()=>saveFile(new Blob([JSON.stringify({type:KEY,savedAt:new D
 $('#nin').onclick=()=>$('#nfile').click();
 $('#nfile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
  try{let j=JSON.parse(await f.text());/* 예전 로컬 도구의 메모.json은 메모만 들어 있습니다 */if(j&&!j.type&&Object.values(j).length&&Object.values(j).every(n=>Array.isArray(n?.pins)))j={type:KEY,notes:j};if(j.type!==KEY||!j.notes||typeof j.notes!=='object')throw 0;
-  const u=v=>Math.max(0,Math.min(1,+v||0)),clean=n=>({status:n?.status in ST?n.status:'',memo:String(n?.memo??''),pins:(Array.isArray(n?.pins)?n.pins:[]).map(q=>({x:u(q?.x),y:u(q?.y),text:String(q?.text??'')}))}),key=n=>{const q=clean(n);return JSON.stringify([q.status,q.memo,q.pins.map(a=>[a.x,a.y,a.text])])};
+  const key=n=>{const q=clean(n);return JSON.stringify([q.status,q.memo,q.pins.map(a=>[a.x,a.y,a.text])])};
   const ch=photos.filter(p=>Object.hasOwn(j.notes,p.id)&&key(j.notes[p.id])!==key(N(p.id)));
   if(!ch.length)return alert('지금 메모와 똑같습니다. 바뀐 내용이 없습니다.');
   if(!confirm(`사진 ${ch.length}장의 메모와 상태를 불러온 내용으로 바꿉니다.\n${ch.slice(0,12).map(p=>p.id).join(', ')}${ch.length>12?' …':''}\n\n지금 메모는 백업 파일로 먼저 저장됩니다. 계속할까요?`))return;
@@ -331,6 +335,6 @@ $('#relink').onclick=()=>relink(true);
 $('#guide').onclick=()=>{sessionStorage.guide=1;location.reload()};
 
 (async()=>{if(window.OLD)return;await Store.init(DEMO);if(DEMO)return Guide.start();
- try{notes=JSON.parse(LS[KEY]||'{}')}catch{notes={}}
+ try{notes=tidy(JSON.parse(LS[KEY]||'{}'))}catch{notes=tidy()}
  photos=await Store.get('photos').catch(()=>null)||[];for(const[k,h]of await Store.get('roots').catch(()=>null)||[])Files.roots.set(k,h);
  if(photos.length){open(LS.cur);relink(false)}else setup()})();

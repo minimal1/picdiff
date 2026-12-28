@@ -2,6 +2,9 @@
 const Files=(()=>{
  const OK=/\.(jpe?g|png|webp)$/i,PHOTO=/\.(heic|heif|tiff?|arw|cr[23]|nef|raf|dng|psd|avif|gif|bmp|orf|rw2)$/i;
  const leaf=n=>n.normalize('NFC').split(/[\\/]/).pop();
+ /* 조작된 ZIP이 탭을 멈추지 않게: 압축을 푼 사진 크기와, 꼬리말을 뗄 이름 길이의 한도 */
+ const MAX=500e6,LONG=255;
+ const cap=()=>{let n=0;return new TransformStream({transform(c,k){n+=c.byteLength;n>MAX?k.error(new Error('ZIP 안의 사진이 너무 큽니다.')):k.enqueue(c)}})};
  const hidden=n=>/(^|[\\/])(__MACOSX|\.)/.test(n);
 
  /* ZIP: 목록만 먼저 읽고, 사진은 필요할 때 그 부분만 꺼냅니다 (ZIP64 포함) */
@@ -19,7 +22,7 @@ const Files=(()=>{
    out.push({path:name,size:us,get:async()=>{if(flag&1)throw new Error('암호가 걸린 ZIP입니다. 압축을 푼 뒤 폴더로 넣어 주세요.');
      const h=await view(lo,lo+30);if(h.getUint32(0,true)!==0x04034b50)throw new Error('ZIP 안의 사진을 읽지 못했습니다.');const a=lo+30+h.getUint16(26,true)+h.getUint16(28,true),b=file.slice(a,a+cs,/png$/i.test(name)?'image/png':/webp$/i.test(name)?'image/webp':'image/jpeg');
      if(method===0)return b;if(method!==8)throw new Error('지원하지 않는 압축 방식입니다. 압축을 푼 뒤 폴더로 넣어 주세요.');
-     return new Response(b.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob()}})}
+     return new Response(b.stream().pipeThrough(new DecompressionStream('deflate-raw')).pipeThrough(cap())).blob()}})}
   return out}
 
  /* 파일 접근: 최신 File System Access API(Chrome·Edge)를 먼저 쓰고, 없으면 표준 파일 선택으로 받습니다.
@@ -55,7 +58,7 @@ const Files=(()=>{
 
  /* 짝짓기: 같은 이름 → 꼬리말(_보정, -final, (1) 등)을 뗀 이름 → 파일 번호 순서로 찾고, 후보가 하나뿐일 때만 잇습니다 */
  const stem=n=>n.replace(/\.[^.]+$/,''),key=n=>stem(n).toLowerCase().trim();
- const loose=n=>{let s=key(n),p;do{p=s;s=s.replace(/[\s_\-.(\[]*(?:\d차)?[\s_\-]*(?:재?보정본?|수정본?|최종본?|원본|사본|복사본|retouch(?:ed)?|edit(?:ed)?|final|copy|\d차|v\d+|\(\d{1,2}\))[)\]]*$/,'')}while(s!==p&&s);return s||p};
+ const loose=n=>{let s=key(n),p;if(s.length>LONG)return s;do{p=s;s=s.replace(/[\s_\-.(\[]*(?:\d차)?[\s_\-]*(?:재?보정본?|수정본?|최종본?|원본|사본|복사본|retouch(?:ed)?|edit(?:ed)?|final|copy|\d차|v\d+|\(\d{1,2}\))[)\]]*$/,'')}while(s!==p&&s);return s||p};
  const digits=n=>(stem(n).match(/\d{3,}/g)||[]).sort((a,b)=>b.length-a.length)[0]||'';
  /* groups: [{id?, m:{버전:{name,size,…}}}] , add: {버전:[파일]} */
  function match(groups,add){const vs=Object.keys(add);groups=groups.map(g=>({...g,m:{...g.m}}));
