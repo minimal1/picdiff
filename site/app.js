@@ -8,6 +8,8 @@ const INAPP=/Instagram|FBAN|FBAV|KAKAOTALK|NAVER\(inapp|Line\//i.test(navigator.
 
 const KEY='retouch-notes',ORDER=['o','a','b','c','d'],NAME={o:'원본',a:'1차 보정',b:'2차 보정',c:'3차 보정',d:'4차 보정'};
 const $=s=>document.querySelector(s),ST={'':'미확인',fix:'수정 요청',ok:'OK'};
+/* 진행 상태 단축키: 숫자 키 바로 아래 줄. 한글 입력 상태에서도 되도록 글자 대신 자판 위치(e.code)로 받습니다 */
+const SK={'':'Q',fix:'W',ok:'E'},KB=k=>`<kbd aria-hidden="true">${k}</kbd>`;
 let photos=[],notes=Object.create(null),VS=[],cur=0,mode=NARROW.matches?'one':'side',shown={o:true,a:true,b:true,c:true,d:true},one='o',align=true,view={s:1,x:0,y:0},active=null,panes=[],timer=null;
 const SRC=new Map(),sk=(p,v)=>p.id+'|'+v; /* 이번에 고른 원본 파일. 새로고침하면 비워집니다 */
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -89,8 +91,10 @@ function drawPanes(){const box=$('#panes'),p=P();box.innerHTML='';panes=[];$('#s
   box.append(el);const o={v,el,none,frame:el.querySelector('.frame'),img:el.querySelector('img'),pins:el.querySelector('.pins'),full:false};panes.push(o);wire(o);
   if(!none)url(p,v,'p').then(u=>{if(!o.img.src)o.img.src=u}).catch(e=>{el.innerHTML=`<div class="none">${esc(e.message)}</div>`;o.none=true})}
  layout()}
-function versions(){$('#vers').innerHTML=VS.map((v,i)=>`<button data-v="${v}">${i+1} ${NAME[v].replace(' 보정','')}</button>`).join('');document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>pick(b.dataset.v));if(!VS.includes(one))one=VS.at(-1);
- $('#hint').textContent=`더블클릭: 메모 추가 · 드래그: 이동 · 휠: 확대 · ← →: 이전/다음 사진 · ${VS.map((v,i)=>i+1).join(' ')}: ${VS.map(v=>NAME[v].replace(' 보정','')).join('/')} 크게 보기 · ${VS.length+1}: 나란히 · 0: 화면에 맞춤 · 메모를 쓴 뒤 사진을 한 번 클릭하면 숫자 키를 다시 쓸 수 있습니다`}
+function versions(){$('#vers').innerHTML=VS.map((v,i)=>`<button data-v="${v}" aria-keyshortcuts="${i+1}">${KB(i+1)}${NAME[v].replace(' 보정','')}</button>`).join('');document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>pick(b.dataset.v));if(!VS.includes(one))one=VS.at(-1);
+ const sd=$('[data-mode=side]');sd.innerHTML=KB(VS.length+1)+'나란히';sd.setAttribute('aria-keyshortcuts',VS.length+1);
+ const H=(k,t)=>`<span>${k.map(x=>`<kbd>${x}</kbd>`).join('')} ${t}</span>`;
+ $('#hint').innerHTML=H(['←','→'],'이전/다음 사진')+H(VS.map((v,i)=>i+1),VS.map(v=>NAME[v].replace(' 보정','')).join('/')+' 크게 보기')+H([VS.length+1],'나란히')+H([0],'화면에 맞춤')+H(Object.values(SK),Object.values(ST).join('/'))+H(['Esc'],'메모 칸에서 나와 단축키 쓰기')+'<span>더블클릭: 메모 추가 · 드래그: 이동 · 휠: 확대</span>'}
 function buttons(){document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
  document.querySelectorAll('[data-v]').forEach(b=>b.setAttribute('aria-pressed',mode==='side'?shown[b.dataset.v]:one===b.dataset.v));$('#align').setAttribute('aria-pressed',align)}
 const vis=()=>panes.find(o=>!o.el.hidden);
@@ -156,9 +160,10 @@ function slide(d){const was=cur;step(d);if(cur!==was&&!matchMedia('(prefers-redu
 function sheet(name){for(const k of ['side','notes'])$('#'+k).classList.toggle('up',k===name);$('#shade').hidden=name!=='side';document.body.classList.toggle('noting',name==='notes');if(!name&&NARROW.matches)document.activeElement?.blur();if(name==='side')document.querySelector('.item[aria-current=true]')?.scrollIntoView({block:'center'})}
 
 /* 메모 */
+function setStatus(k){if(!P().ready)return;N().status=k;save();drawStatus();drawNotes()}
 function drawNotes(){if(!P().ready){$('#notes').innerHTML=`${GRAB}<h2>${esc(P().id)}</h2>`;return}const p=P(),n=N(),box=$('#notes'),B=p.v[p.base],pk=ORDER.filter(k=>p.v[k]?.w&&k!==p.base).pop(),A=p.v[pk];
  const crop=A&&pk!=='o'&&(Math.abs(A.w-B.w)>20||Math.abs(A.h-B.h)>20),off=ORDER.filter(k=>p.v[k]?.ok===false),bad=ORDER.filter(k=>p.v[k]?.err);
- box.innerHTML=`${GRAB}<h2>${esc(p.id)}</h2><div class="seg" id="status" role="group" aria-label="진행 상태">${Object.entries(ST).map(([k,t])=>`<button data-s="${k}" aria-pressed="${n.status===k}">${t}</button>`).join('')}</div>
+ box.innerHTML=`${GRAB}<h2>${esc(p.id)}</h2><div class="seg" id="status" role="group" aria-label="진행 상태">${Object.entries(ST).map(([k,t])=>`<button data-s="${k}" aria-pressed="${n.status===k}" aria-keyshortcuts="${SK[k]}">${KB(SK[k])}${t}</button>`).join('')}</div>
  ${A&&A.hash===B.hash?`<div class="warn">${NAME[p.base]} 파일이 ${NAME[pk]} 파일과 완전히 같습니다. 수정이 누락됐을 수 있습니다.</div>`:''}
  ${off.length?`<div class="warn">${off.map(k=>NAME[k]).join(', ')} 사진의 위치를 자동으로 맞추지 못했습니다. 서로 다른 사진이 연결된 것은 아닌지 확인해 주세요.</div>`:''}
  ${bad.length?`<div class="warn">${bad.map(k=>NAME[k]).join(', ')} 파일을 읽지 못했습니다. "사진 추가"에서 다시 넣어 주세요.</div>`:''}
@@ -167,7 +172,7 @@ function drawNotes(){if(!P().ready){$('#notes').innerHTML=`${GRAB}<h2>${esc(P().
  <h3>위치별 메모</h3>${n.pins.length?'':`<p class="empty">사진에서 아쉬운 곳을 ${PHONE?'길게 누르면':'더블클릭하면'} 번호와 메모 칸이 생깁니다.</p>`}
  ${n.pins.map((q,i)=>`<div class="note"><b>${i+1}</b><textarea id="n${i}" data-i="${i}" aria-label="메모 ${i+1}" placeholder="예: 턱선을 조금 더 자연스럽게">${esc(q.text)}</textarea><button class="del" data-i="${i}" aria-label="메모 ${i+1} 삭제">삭제</button></div>`).join('')}
  <h3>사진 전체 메모</h3><textarea id="memo" aria-label="사진 전체 메모" placeholder="예: 전체적으로 조금 더 밝게">${esc(n.memo)}</textarea>`;
- box.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{n.status=b.dataset.s;save();drawStatus();drawNotes()});
+ box.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>setStatus(b.dataset.s));
  box.querySelectorAll('.note textarea').forEach(t=>{t.oninput=()=>{n.pins[t.dataset.i].text=t.value;save()};t.onfocus=()=>{active=+t.dataset.i;layout()}});
  box.querySelectorAll('.del').forEach(b=>b.onclick=()=>{const q=n.pins[b.dataset.i];if(q.text.trim()&&!confirm(`메모 ${+b.dataset.i+1}을 삭제할까요?`))return;n.pins.splice(b.dataset.i,1);active=null;save();drawStatus();layout();drawNotes()});
  $('#memo').oninput=e=>{n.memo=e.target.value;if(n.status===''&&n.memo.trim()){n.status='fix';box.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s==='fix'))}save();drawStatus()}}
@@ -258,6 +263,7 @@ addEventListener('keydown',e=>{if(!photos.length||!$('#setup').hidden||document.
  const dg=/^(?:Digit|Numpad)([0-9])$/.exec(e.code)?.[1],num=!dg||e.shiftKey?null:dg==='0'?fit:VS[dg-1]?()=>show(VS[dg-1]):+dg===VS.length+1?()=>{mode='side';drawPanes()}:null;
  if(num&&(e.altKey||e.target.tagName!=='TEXTAREA')){e.preventDefault();return num()}
  if(e.altKey)return;if(/TEXTAREA|SELECT/.test(e.target.tagName)){if(e.key==='Escape')e.target.blur();return}
+ const s=e.shiftKey?null:Object.keys(SK).find(k=>e.code==='Key'+SK[k]);if(s!=null){e.preventDefault();if(!e.repeat)setStatus(s);return}
  const k={ArrowLeft:()=>step(-1),ArrowRight:()=>step(1)}[e.key];if(k){e.preventDefault();k()}});
 /* 좁은 화면의 버튼과 손잡이 */
 $('#menub').onclick=e=>{const on=$('#menu').classList.toggle('open');e.currentTarget.setAttribute('aria-expanded',on)};

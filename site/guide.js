@@ -43,7 +43,7 @@ const Guide=(()=>{let i=-1,box,spot,timer,mem={},wait=0;
   {at:'#align',light:true,t:'"위치 맞춤"을 껐다가 켜 보세요',d:()=>`2차는 기울기를 바로잡고 조금 잘라서 원본과 어긋납니다. 끄면 그대로, 켜면 겹치게 맞춰 보여 줍니다. ${K(1)} ${K(3)}을 눌러 비교해 봐도 좋습니다.`,on:()=>{reset('one');mem.off=false},ok:()=>{if(!align)mem.off=true;return mem.off&&align}},
   {at:binPin,t:'아쉬운 곳을 더블클릭하세요',d:()=>'파란 휴지통이 2차에도 남아 있네요. 표시된 곳을 더블클릭하면 번호가 붙고 메모 칸이 열립니다.',on:()=>reset('side'),ok:()=>N().pins.length>0},
   {at:'#notes',t:'고칠 내용을 적어 보세요',d:()=>'예: "휴지통을 지워 주세요". 번호와 메모는 PDF에 함께 들어갑니다. 다 적었으면 다음을 눌러 주세요.',on:()=>{if(N().pins.length)select(N().pins.length-1)},ok:()=>N().pins.some(p=>p.text.trim()),manual:true},
-  {at:'#status',light:true,t:'다음 사진은 OK로 표시해 보세요',d:()=>`사진을 한 번 클릭하고 ${K('→')} 키로 다음 사진으로 간 뒤, 마음에 들면 "OK"를 누릅니다. 진행 상황은 위쪽에 표시됩니다.`,on:()=>{},ok:()=>cur>0&&N().status==='ok'},
+  {at:'#status',light:true,t:'다음 사진은 OK로 표시해 보세요',d:()=>`사진을 한 번 클릭하고 ${K('→')} 키로 다음 사진으로 간 뒤, 마음에 들면 ${K('E')} 키나 "OK" 버튼을 누릅니다. ${K('Q')}는 미확인, ${K('W')}는 수정 요청입니다. 진행 상황은 위쪽에 표시됩니다.`,on:()=>{},ok:()=>cur>0&&N().status==='ok'},
   {at:'#export',t:'마지막으로 전달 파일을 확인하세요',d:()=>'요청이 텍스트와 PDF로 한 번에 정리됩니다. 열어 본 뒤 닫으면 끝입니다.',on:()=>{mem.open=false},ok:()=>{const o=$('#dlg').open;if(o)mem.open=true;return mem.open&&!o}}];
  const POCKET=[
   {at:'#panes',t:'두 손가락으로 확대해 보세요',d:()=>'두 번 톡톡 두드려도 확대됩니다. 확대한 뒤에는 한 손가락으로 움직일 수 있습니다.',on:()=>reset('one'),ok:()=>view.s>1.4},
