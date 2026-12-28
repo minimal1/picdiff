@@ -79,7 +79,7 @@ const GRAB='<button class="grab" aria-label="메모 닫기"></button>';
 
 /* 비교 화면 */
 function drawPanes(){const box=$('#panes'),p=P();box.innerHTML='';panes=[];$('#soft').hidden=true;buttons();
- if(!p.ready){box.innerHTML=`<div class="pane"><div class="none">${p.fail?'이 사진 파일을 읽지 못했습니다. "사진 추가"에서 다시 넣어 주세요.<br>'+ISSUE('문제 알리기'):lacks(p)?'사진 준비가 끝나기 전에 창이 닫혔습니다. "사진 추가"에서 같은 사진을 다시 넣으면 이어집니다.':'사진을 준비하고 있습니다.'}</div></div>`;return}
+ if(!p.ready){box.innerHTML=`<div class="pane"><div class="none">${p.fail?'이 사진 파일을 읽지 못했습니다. "사진 추가"에서 다시 넣어 주세요.<br>'+ISSUE('GitHub에 문제 알리기'):lacks(p)?'사진 준비가 끝나기 전에 창이 닫혔습니다. "사진 추가"에서 같은 사진을 다시 넣으면 이어집니다.':'사진을 준비하고 있습니다.'}</div></div>`;return}
  for(const v of VS.filter(v=>mode==='side'?shown[v]:true)){const el=document.createElement('div'),d=p.v[v],none=!d?.w;el.className='pane';el.hidden=mode==='one'&&v!==one;
   el.innerHTML=(none?`<div class="none">${NAME[v]} 사진이 없습니다.</div>`:`<div class="frame"><img alt="${esc(p.id)} ${NAME[v]}" draggable="false"></div><div class="pins"></div>`)+`<div class="label">${NAME[v]}</div>`;
   box.append(el);const o={v,el,none,frame:el.querySelector('.frame'),img:el.querySelector('img'),pins:el.querySelector('.pins'),full:false};panes.push(o);wire(o);
@@ -190,7 +190,7 @@ const stamp=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return`${d.ge
 
 /* 메모마다 확대 사진을 넣을지: 마지막 선택을 기억합니다 */
 /* 의견은 GitHub 새 이슈 화면에서 받습니다 */
-const ISSUE=t=>`<a class="btn" href="https://github.com/minimal1/picdiff/issues/new" target="_blank" rel="noopener" title="GitHub에서 열립니다">${t}</a>`;
+const ISSUE=t=>`<a class="ext" href="https://github.com/minimal1/picdiff/issues/new" target="_blank" rel="noopener">${t}</a>`;
 const crops=()=>LS.crops!=='0';
 /* 브라우저 안에서 PDF를 바로 만듭니다. A4 한 쪽을 그림으로 그려 담습니다. */
 async function makePdf(tick){const C=crops(),W=1400,H=1980,M=87,R=W-M,out=[];let c,x,y;
@@ -238,7 +238,7 @@ $('#export').onclick=()=>{const l=targets(),d=$('#dlg'),left=photos.filter(p=>!N
  d.innerHTML=`<h2>전달 파일 만들기</h2><div>${l.length?`전달 내용: ${summary()}`:'아직 수정 요청이나 코멘트가 없습니다.'}</div>
  ${wait?`<div class="warn">준비되지 않은 사진 ${wait}장은 PDF에서 빠집니다.</div>`:''}${left?`<div class="warn">아직 확인하지 않은 사진이 ${left}장 있습니다.</div>`:''}${blank.length?`<div class="warn">내용이 비어 있는 요청이 있습니다: ${esc(blank.map(p=>p.id).join(', '))}</div>`:''}
  <textarea readonly aria-label="전달할 텍스트">${esc(makeText())}</textarea><label class="ck"><input type="checkbox" id="crops" ${crops()?'checked':''}> 메모마다 확대 사진 넣기 (${VS.map(v=>NAME[v].replace(' 보정','')).join('·')})</label><div class="row"><button class="main" id="mk" ${l.length?'':'disabled'}>PDF ${PHONE?'만들기':'저장'}</button><button id="cp" ${l.length?'':'disabled'}>텍스트 복사</button><button id="cl">닫기</button></div><p id="msg" role="status"></p><p id="ask" class="empty" hidden></p>`;
- d.showModal();d.querySelector('#crops').onchange=e=>{LS.crops=e.target.checked?'1':'0'};const msg=t=>{d.querySelector('#msg').textContent=t;d.querySelector('#ask').hidden=true},ask=(t,k)=>{const a=d.querySelector('#ask');a.hidden=false;a.innerHTML=`${t} ${ISSUE(k?'문제 알리기':'의견 보내기')}`};d.querySelector('#cl').onclick=()=>d.close();
+ d.showModal();d.querySelector('#crops').onchange=e=>{LS.crops=e.target.checked?'1':'0'};const msg=t=>{d.querySelector('#msg').textContent=t;d.querySelector('#ask').hidden=true},ask=(t,k)=>{const a=d.querySelector('#ask');a.hidden=false;a.innerHTML=`${t} ${ISSUE(k?'GitHub에 문제 알리기':'GitHub에 의견 남기기')}`};d.querySelector('#cl').onclick=()=>d.close();
  d.querySelector('#cp').onclick=async()=>{const t=d.querySelector('textarea');try{await navigator.clipboard.writeText(t.value)}catch{t.select();document.execCommand('copy')}msg('텍스트를 복사했습니다.')};
  d.querySelector('#mk').onclick=async e=>{e.target.disabled=true;try{const name='추가보정요청_'+stamp(),f=await makePdf((a,b)=>msg(`PDF 만드는 중 ${a}/${b}`));const file=new File([f],name+'.pdf',{type:'application/pdf'}),mb=(f.size/1e6).toFixed(1);
    if(PHONE&&navigator.canShare?.({files:[file]})){msg(`PDF를 만들었습니다 (${mb}MB). `);const b=document.createElement('button');b.className='main';b.textContent='공유하거나 저장하기';b.onclick=()=>navigator.share({files:[file]}).catch(x=>{if(x.name!=='AbortError'){saveFile(f,name+'.pdf')}});d.querySelector('#msg').append(b);b.scrollIntoView({block:'nearest'})}
@@ -282,7 +282,7 @@ function drawSetup(){const size=g=>Object.keys(g.m).length,pairs=groups.filter(g
  ${slots.length<ORDER.length?`<button id="more">+ ${NAME[ORDER[slots.length]]} 추가</button>`:''}
  ${finding||canFind()?`<div class="find"><span>${finding||'이름이 달라 짝을 찾지 못한 사진이 있습니다. 사진 내용을 비교해 찾을 수 있습니다.'}</span>${finding?'':'<button class="main" id="find">사진 내용으로 짝 찾기</button>'}</div>`:''}
  ${lone.length&&pairs.length+lone.length>0&&new Set(groups.flatMap(g=>Object.keys(g.m))).size>1?`<h3>짝을 찾지 못한 사진 ${lone.length}장</h3><p>연결할 사진을 골라 주세요. 그대로 두면 비교에서 빠집니다.</p><table class="pairs">${lone.map(g=>{const k=Object.keys(g.m)[0],c=groups.filter(q=>q!==g&&!q.m[k]);return`<tr><td>${NAME[k]}</td><td>${g.m[k].thumb?`<img alt="" src="${g.m[k].thumb}">`:''}${esc(g.m[k].name)}</td><td><select data-g="${groups.indexOf(g)}" aria-label="${esc(g.m[k].name)}에 연결할 사진"><option value="">연결 안 함</option>${c.map(q=>`<option value="${groups.indexOf(q)}">${esc(Object.entries(q.m).map(([v,f])=>`${NAME[v]} ${f.name}`)[0])}</option>`).join('')}</select></td></tr>`}).join('')}</table>`:''}
- <p class="say empty">막히는 곳이 있나요? ${ISSUE('의견 보내기')}</p>
+ <p class="say empty">막히는 곳이 있나요? ${ISSUE('GitHub에 의견 남기기')}</p>
  <div class="foot row"><button class="main" id="begin" ${pairs.length&&fresh&&!reading&&!finding?'':'disabled'}>${pairs.length?`${pairs.length}장 비교 시작`:'비교 시작'}</button>${photos.length?'<button id="back">돌아가기</button><button id="reset">모두 지우고 새로 시작</button>':''}<span class="empty">${pairs.length?'':'두 가지 이상을 넣으면 시작할 수 있습니다.'}</span></div></div>`;
  const box=$('#setup');
  box.querySelectorAll('.card').forEach(c=>{const k=c.dataset.k,ask=async kind=>{const l=Files.pick(kind);let r;try{r=await l}catch(e){info[k]=e.message;return drawSetup()}if(r?.length)take(k,async()=>r)};

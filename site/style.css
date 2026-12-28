@@ -79,13 +79,13 @@ dialog textarea{height:260px;margin:10px 0}.row{display:flex;gap:8px;flex-wrap:w
 #old{position:fixed;inset:0;z-index:20;background:var(--bg);display:grid;place-content:center;gap:12px;padding:28px;font-size:16px}#old h2{margin:0;font-size:24px}#old p,#old ul{margin:0;max-width:52ch}
 #menub,#dock,.grab{display:none}#menu{display:contents}
 /* 넓은 화면 머리줄의 메뉴는 테두리 없이: 노란 "전달 파일 만들기"만 눈에 띄게 */
-@media(min-width:901px){#menu button,#menu #feedback{background:none;border-color:transparent;color:var(--text)}#menu button:hover,#menu #feedback:hover{background:var(--hover)}}
+@media(min-width:901px){#menu button{background:none;border-color:transparent;color:var(--text)}#menu button:hover{background:var(--hover)}}
 .find{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:18px 0 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap}.find span{flex:1;min-width:200px}
 .pairs img{display:block;width:64px;height:64px;object-fit:cover;border-radius:6px}
 .inapp{background:#3a3320;color:#f3e4b8;border-radius:10px;padding:12px 14px;margin:0 0 18px}.inapp p{margin:0 0 8px!important}
 .pane{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 /* 의견 보내기 */
-.say{margin:22px 0 0!important}.btn{display:inline-block;background:var(--raise);border:1px solid var(--edge);border-radius:8px;padding:6px 12px;color:var(--text);text-decoration:none;white-space:nowrap}.btn:hover{background:var(--hover)}.say .btn,#ask .btn{margin-left:6px}.none .btn{margin:10px 0 0}
+.say{margin:22px 0 0!important}.ext{color:inherit;text-underline-offset:3px;text-decoration-color:#8f8f8f;white-space:nowrap}.ext:hover{color:var(--text);text-decoration-color:currentColor}.ext::after{content:"↗";content:"↗"/" (새 탭)";display:inline-block;margin-left:3px;font-size:.85em}.say .ext,#ask .ext{margin-left:4px}.none .ext{display:inline-block;margin:10px 0 0}#menu .ext{text-decoration:none;padding:6px 12px}
 .ck{display:flex;gap:7px;align-items:baseline;margin:14px 0 6px;font-size:13px}.ck input{accent-color:var(--pin);flex:none}
 /* 따라 하기 */
 #spot{position:fixed;z-index:6;border-radius:10px;box-shadow:0 0 0 3px var(--pin),0 0 0 200vmax #0008;pointer-events:none;transition:left .25s,top .25s,width .25s,height .25s}
@@ -103,7 +103,7 @@ dialog textarea{height:260px;margin:10px 0}.row{display:flex;gap:8px;flex-wrap:w
  body{display:flex;flex-direction:column;-webkit-text-size-adjust:100%}
  header{flex:none;height:calc(50px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 10px 0;gap:6px}
  #progress{flex:1;font-size:12px}.wide{display:none}#menub{display:block}header .links a{width:34px}
- #menu{display:none}#menu.open{display:grid;gap:6px;position:fixed;z-index:4;right:10px;top:calc(54px + env(safe-area-inset-top));background:var(--panel);border:1px solid #666;border-radius:10px;padding:8px;box-shadow:0 8px 24px #000a}#menu button,#menu .btn{padding:10px 18px;text-align:left}
+ #menu{display:none}#menu.open{display:grid;gap:6px;position:fixed;z-index:4;right:10px;top:calc(54px + env(safe-area-inset-top));background:var(--panel);border:1px solid #666;border-radius:10px;padding:8px;box-shadow:0 8px 24px #000a}#menu button,#menu .ext{padding:10px 18px;text-align:left}
  #saved{display:none}#saved.err{display:block;position:fixed;z-index:3;left:10px;right:10px;top:calc(56px + env(safe-area-inset-top));margin:0;padding:8px 10px;border-radius:6px;background:#4a1f1a}
  main{flex:1}#panes{order:-1;padding:0}.hint{display:none}
  .bar{padding:8px 10px;flex-wrap:nowrap}.bar .seg:first-child,.bar .gap,#out,#in,#fit,#zoom{display:none}.bar .seg{flex:1}.bar .seg button{flex:1;padding:9px 2px}#align{padding:11px 10px}
