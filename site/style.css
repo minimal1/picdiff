@@ -13,7 +13,8 @@ button:disabled{opacity:.45;cursor:default}
 header{grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:0 14px 0 16px;background:var(--panel);border-bottom:1px solid var(--line)}
 h1,#setup .top>b{font:800 18px/1 var(--num);font-stretch:85%;letter-spacing:-.01em;margin:0 6px 0 0;white-space:nowrap;display:flex;align-items:center;gap:8px}
 /* 아이콘과 같은 두 장: 회색 원본, 노란 보정본 */
-h1::before,#setup .top>b::before{content:"";flex:none;width:19px;height:15px;border-radius:3px;background:linear-gradient(90deg,#8a8a8a 0 45%,transparent 45% 55%,var(--pin) 55%)}
+#home{display:flex;align-items:center;gap:8px;color:inherit;text-decoration:none;border-radius:6px;padding:4px 6px;margin:-4px -6px}@media(hover:hover){#home:hover{background:var(--hover)}}
+#home::before,#setup .top>b::before{content:"";flex:none;width:19px;height:15px;border-radius:3px;background:linear-gradient(90deg,#8a8a8a 0 45%,transparent 45% 55%,var(--pin) 55%)}
 #progress{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 #saved{margin-left:auto;white-space:nowrap;color:var(--dim);font-size:13px}#saved.err{color:#ff9d8f;font-weight:600}
 #side{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}

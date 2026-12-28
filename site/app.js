@@ -332,6 +332,8 @@ function begin(){const ids=new Set(photos.map(p=>p.id)),was=P()?.id;
  photos.sort((a,b)=>a.id.localeCompare(b.id,'ko',{numeric:true}));keep();keepRoots();open(was)}
 function open(id){sheet(null);VS=ORDER.filter(k=>photos.some(p=>p.v[k]));$('#setup').hidden=true;versions();$('#list').innerHTML='';cur=Math.max(0,photos.findIndex(p=>p.id===id));drawList();go(cur);pump()}
 $('#add').onclick=()=>DEMO?Guide.end():setup();
+/* 로고와 제품명: 첫 화면(사진 넣기)으로. 새로고침하지 않아 메모와 고른 원본 파일이 그대로 남습니다. 새 탭으로 열기는 그대로 둡니다 */
+$('#home').onclick=e=>{if(e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();$('#add').click()};
 
 /* 새로고침 뒤 원본 파일 다시 연결 (Chrome·Edge) */
 async function relink(ask){const ok=new Map();let left=0;for(const p of photos)for(const k in p.v){const d=p.v[k];if(!d.from||SRC.has(sk(p,k)))continue;const r=d.from.root;if(!ok.has(r))ok.set(r,await Files.allowed(r,ask).catch(()=>false));
