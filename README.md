@@ -76,4 +76,4 @@ JPG, PNG, WebP를 지원합니다. HEIC와 RAW는 JPG로 변환해 주세요.
 
 ## 만든 사람
 
-[GitHub @minimal1](https://github.com/minimal1) · [블로그](https://minimal1.github.io/blog/)
+[GitHub @minimal1](https://github.com/minimal1) · [블로그](https://minimal1.github.io/blog/projects/picdiff/)
